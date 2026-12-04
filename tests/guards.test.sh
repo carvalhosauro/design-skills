@@ -83,4 +83,25 @@ expect_rl constant_not_in_demo_fails "$TMP/rl-const" 1 "BAR_MS"
 reflib "$TMP/rl-files";  rm "$TMP/rl-files/skills/ref-library/components/demo-entry/NOTES.md"
 expect_rl entry_missing_notes_fails "$TMP/rl-files" 1 "NOTES.md"
 
+D=skills/ref-library/components/demo-entry
+reflib "$TMP/rl-val";    sed -i 's/| `FOO_MS` | 1 |/| `FOO_MS` | 2 |/' "$TMP/rl-val/$D/NOTES.md"
+expect_rl constant_value_drift_fails "$TMP/rl-val" 1 "FOO_MS"
+reflib "$TMP/rl-nocon";  printf '## What\n\nx\n' > "$TMP/rl-nocon/$D/NOTES.md"
+expect_rl notes_without_constants_fails "$TMP/rl-nocon" 1 "no documented constants"
+reflib "$TMP/rl-order";  printf '<script>\n// === PATTERN CORE ===\n// === CONSTANTS ===\nconst FOO_MS = 1;\n// === DEMO ===\n</script>\n' > "$TMP/rl-order/$D/demo.html"
+expect_rl markers_out_of_order_fails "$TMP/rl-order" 1 "order"
+reflib "$TMP/rl-orph";   cp -r "$TMP/rl-orph/$D" "$TMP/rl-orph/skills/ref-library/components/stray-entry"
+expect_rl orphan_entry_fails "$TMP/rl-orph" 1 "stray-entry"
+reflib "$TMP/rl-proto";  echo '<img src="//cdn.example/x.png">' >> "$TMP/rl-proto/$D/demo.html"
+expect_rl protocol_relative_url_fails "$TMP/rl-proto" 1 "external"
+reflib "$TMP/rl-imp";    echo "import x from 'https://esm.example/x';" >> "$TMP/rl-imp/$D/demo.html"
+expect_rl static_import_url_fails "$TMP/rl-imp" 1 "external"
+
+# allow-list edge cases
+fixture "$TMP/nested";    mkdir -p "$TMP/nested/skills/demo/references/components"
+echo '<p>x</p>' > "$TMP/nested/skills/demo/references/components/x.html"
+expect nested_components_html_fails "$TMP/nested" 1 "markdown"
+fixture "$TMP/symlink";   ln -s references/a.md "$TMP/symlink/skills/demo/link.md"
+expect symlink_in_skills_fails "$TMP/symlink" 1 "markdown"
+
 [ "$fails" -eq 0 ] || { echo "$fails test(s) failed"; exit 1; }

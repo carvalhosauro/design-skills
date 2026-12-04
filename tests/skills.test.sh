@@ -37,17 +37,13 @@ for f in "${skills[@]}"; do
   [ -z "$missing" ] && pass "$dname: links resolve" || fail "$dname: missing linked files:$missing"
 done
 
-# portability allow-list: .md anywhere; .html and images only under skills/*/components/;
-# nothing else, and no executable bit
-bad=$(find skills -type f 2>/dev/null | while IFS= read -r f; do
-  if [ -x "$f" ]; then echo "$f"; continue; fi
-  case "$f" in
-    *.md) ;;
-    skills/*/components/*.html|skills/*/components/*.png|skills/*/components/*.jpg| \
-    skills/*/components/*.jpeg|skills/*/components/*.webp|skills/*/components/*.gif| \
-    skills/*/components/*.svg) ;;
-    *) echo "$f" ;;
-  esac
+# portability allow-list: .md anywhere; .html and images only directly under
+# skills/<skill>/components/; nothing else; no executable bit; no symlinks
+bad=$(find skills \( -type f -o -type l \) 2>/dev/null | while IFS= read -r f; do
+  if [ -L "$f" ] || [ -x "$f" ]; then echo "$f"; continue; fi
+  if [[ "$f" == *.md ]]; then continue; fi
+  if [[ "$f" =~ ^skills/[^/]+/components/.+\.(html|png|jpg|jpeg|webp|gif|svg)$ ]]; then continue; fi
+  echo "$f"
 done)
 [ -z "$bad" ] && pass "skills are markdown only (+ html/images under components/)" \
   || fail "skills are markdown only (+ html/images under components/): $(echo $bad)"
