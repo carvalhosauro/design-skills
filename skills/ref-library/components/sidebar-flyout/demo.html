@@ -126,7 +126,7 @@ const STOP_CLOSE_MS = 150;     // pointer stopped outside folder and flyout: clo
 const BACKTRACK_PX = 1.5;      // moving back (away from the flyout) by more than this drops the triangle
 const AIM_SLOP_PX = 12;        // vertical tolerance when projecting the aim line onto the flyout edge
 const STILL_MS = 100;          // no pointer move for this long counts as stopped (speed 0)
-const SAFE_NUDGE_PX = 4;       // triangle apex sits slightly behind the cursor so the cursor stays inside
+const SAFE_NUDGE_PX = 4;       // apex sits behind the cursor so it stays inside while level with the flyout
 
 // === PATTERN CORE ===
 // Pure helpers plus one controller. The controller knows nothing about markup: it is told about
@@ -161,11 +161,10 @@ function safePolygon(apex, flyRect) {
 /**
  * view: {
  *   flyoutRect() → DOMRect | null      current flyout box (null when closed)
- *   folderRect(id) → DOMRect           a folder's box
  *   folderAt(x, y) → id | null         folder under a point (ignoring the overlay)
  *   open(id, pinned), close(), drawSafe(apex | null)
  * }
- * opts: { intent, warm, triangle, flyoutMode } live flags (read on every event).
+ * opts: { intent, warm, triangle } live flags (read on every event).
  */
 function createFlyoutController(view, opts) {
   const s = { openId: null, pinned: false, safe: null, cand: null, v: 0, prev: null, pprev: null,
@@ -214,7 +213,6 @@ function createFlyoutController(view, opts) {
   }
 
   function onFolderEnter(id, e) {
-    if (!opts.flyoutMode) return;
     clear('closeT');
     s.prev = e.t ? e : pt(e); s.pprev = null; s.v = 0;
     s.cand = id;
@@ -222,7 +220,6 @@ function createFlyoutController(view, opts) {
   }
 
   function onFolderMove(e) {
-    if (!opts.flyoutMode) return;
     const p = pt(e);
     if (s.prev) s.v = pointerSpeed(s.prev, p);
     s.pprev = s.prev; s.prev = p;
@@ -230,7 +227,6 @@ function createFlyoutController(view, opts) {
   }
 
   function onFolderLeave(e) {
-    if (!opts.flyoutMode) return;
     clear('dwellT');
     s.cand = null;
     if (!s.openId || s.pinned) return;
@@ -243,7 +239,7 @@ function createFlyoutController(view, opts) {
   function onWindowMove(e) {
     const p = pt(e);
     const last = s.last; s.last = p;
-    if (!opts.triangle || !opts.flyoutMode || !s.openId || s.pinned) { if (s.safe) setSafe(null); return; }
+    if (!opts.triangle || !s.openId || s.pinned) { if (s.safe) setSafe(null); return; }
     const fr = view.flyoutRect();
     if (!fr || p.x >= fr.left) return;
     const dx = last ? p.x - last.x : 0;
@@ -305,7 +301,6 @@ FOLDERS.forEach((f) => {
 
 const view = {
   flyoutRect() { return ctl && ctl.state().openId ? flyout.getBoundingClientRect() : null; },
-  folderRect(id) { return folderEls[id].btn.getBoundingClientRect(); },
   folderAt(x, y) {
     const hit = document.elementsFromPoint(x, y).find((el) => el.closest && el.closest('[data-folder]'));
     return hit ? hit.closest('[data-folder]').dataset.folder : null;
@@ -313,12 +308,13 @@ const view = {
   open(id, pinned) {
     const f = FOLDERS.find((x) => x.id === id);
     const r = folderEls[id].btn.getBoundingClientRect();
-    const top = Math.max(8, r.top - 6);
+    flyout.innerHTML = `<div class="flyout-head">${f.name}<small>${f.tabs.length} tabs</small></div>` +
+      f.tabs.map(([t, d]) => `<button class="tab" role="menuitem"><b>${t}</b><span>${d}</span></button>`).join('');
+    // align with the folder, but keep the whole flyout inside the viewport
+    const top = Math.max(8, Math.min(r.top - 6, innerHeight - flyout.offsetHeight - 8));
     flyout.style.left = `${rail.getBoundingClientRect().right + 6}px`;
     flyout.style.top = `${top}px`;
     flyout.style.transformOrigin = `0 ${r.top + r.height / 2 - top}px`; // grow from the folder
-    flyout.innerHTML = `<div class="flyout-head">${f.name}<small>${f.tabs.length} tabs</small></div>` +
-      f.tabs.map(([t, d]) => `<button class="tab" role="menuitem"><b>${t}</b><span>${d}</span></button>`).join('');
     flyout.classList.add('show'); flyout.setAttribute('aria-hidden', 'false');
     Object.values(folderEls).forEach((x) => x.btn.setAttribute('aria-expanded', String(x === folderEls[id])));
     flyout.dataset.pinned = String(pinned);
@@ -340,9 +336,10 @@ const ctl = createFlyoutController(view, opts);
 
 // wiring
 Object.entries(folderEls).forEach(([id, { btn, inline }]) => {
-  btn.addEventListener('pointerenter', (e) => ctl.onFolderEnter(id, e));
-  btn.addEventListener('pointermove', (e) => ctl.onFolderMove(e));
-  btn.addEventListener('pointerleave', (e) => ctl.onFolderLeave(e));
+  // hover only drives flyouts in the collapsed rail; the expanded rail expands in place on click
+  btn.addEventListener('pointerenter', (e) => opts.flyoutMode && ctl.onFolderEnter(id, e));
+  btn.addEventListener('pointermove', (e) => opts.flyoutMode && ctl.onFolderMove(e));
+  btn.addEventListener('pointerleave', (e) => opts.flyoutMode && ctl.onFolderLeave(e));
   btn.addEventListener('click', () => {
     if (opts.flyoutMode) ctl.onFolderActivate(id);
     else { const show = !inline.classList.contains('show'); inline.classList.toggle('show', show); inline.inert = !show; btn.setAttribute('aria-expanded', String(show)); }

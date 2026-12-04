@@ -42,6 +42,8 @@
   /* warm: same rule, near-zero delay */
   .tips-warm [data-tip]:hover::after, .tips-warm [data-tip]:focus-visible::after {
     transition: opacity var(--tip-fade-warm) ease var(--tip-warm); }
+  /* Esc hides the tooltip until the pointer or focus reaches another trigger (WCAG 1.4.13) */
+  .tips-dismissed [data-tip]::after { opacity: 0 !important; transition: none !important; }
 
   @media (prefers-reduced-motion: reduce) {
     [data-tip]::after { transition-duration: 0s !important; }
@@ -82,14 +84,18 @@ const TIP_COOL_MS = 700;    // time away from every trigger before going cold
  * - TIP_COOL_MS away from every trigger goes cold.
  * Hover and keyboard focus feed the same state.
  */
-function createWarmTooltips(container, { selector = '[data-tip]', warmClass = 'tips-warm', onChange } = {}) {
+function createWarmTooltips(container, { selector = '[data-tip]', warmClass = 'tips-warm',
+                                         dismissedClass = 'tips-dismissed', onChange } = {}) {
   let warm = false, warmT = 0, coolT = 0;
+  let hoverEl = null, focusEl = null; // trigger under the pointer / holding focus
   const set = (v) => { if (warm === v) return; warm = v; container.classList.toggle(warmClass, v); onChange && onChange(v); };
   const trigger = (el) => (el && el.closest ? el.closest(selector) : null);
 
   function enter(e) {
     const t = trigger(e.target);
     if (!t || trigger(e.relatedTarget) === t) return; // moving inside the same trigger (e.g. over its icon)
+    if (e.type === 'focusin') focusEl = t; else hoverEl = t;
+    container.classList.remove(dismissedClass);
     clearTimeout(coolT);
     if (warm) return;
     clearTimeout(warmT);
@@ -97,23 +103,29 @@ function createWarmTooltips(container, { selector = '[data-tip]', warmClass = 't
   }
   function leave(e) {
     if (!trigger(e.target)) return;
-    if (trigger(e.relatedTarget)) return; // hopping to another trigger
+    if (trigger(e.relatedTarget)) return; // hopping to another trigger (enter updates the state)
+    if (e.type === 'focusout') focusEl = null; else hoverEl = null;
+    if (hoverEl || focusEl) return;       // still on a trigger through the other input
     clearTimeout(warmT);
     clearTimeout(coolT);
     if (warm) coolT = setTimeout(() => set(false), TIP_COOL_MS);
   }
+  function key(e) { if (e.key === 'Escape' && (hoverEl || focusEl)) container.classList.add(dismissedClass); }
 
   container.addEventListener('pointerover', enter);
   container.addEventListener('pointerout', leave);
   container.addEventListener('focusin', enter);
   container.addEventListener('focusout', leave);
+  document.addEventListener('keydown', key);
   container.style.setProperty('--tip-delay', `${TIP_DELAY_MS}ms`);
   container.style.setProperty('--tip-warm', `${TIP_WARM_MS}ms`);
 
   return { warm: () => warm,
            destroy() { clearTimeout(warmT); clearTimeout(coolT);
              ['pointerover', 'focusin'].forEach((t) => container.removeEventListener(t, enter));
-             ['pointerout', 'focusout'].forEach((t) => container.removeEventListener(t, leave)); } };
+             ['pointerout', 'focusout'].forEach((t) => container.removeEventListener(t, leave));
+             document.removeEventListener('keydown', key);
+             container.classList.remove(warmClass, dismissedClass); } };
 }
 
 // === DEMO ===
@@ -121,7 +133,7 @@ const stateEl = document.getElementById('state');
 const tips = createWarmTooltips(document.getElementById('toolbar'), {
   onChange: (w) => { stateEl.textContent = w ? 'warm' : 'cold'; },
 });
-window.__tips = { warm: tips.warm }; // test hook (not part of the pattern)
+window.__tips = { warm: tips.warm, destroy: tips.destroy }; // test hook (not part of the pattern)
 </script>
 </body>
 </html>

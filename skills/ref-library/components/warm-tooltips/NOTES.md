@@ -39,6 +39,10 @@ Fades: 140 ms in when cold, 80 ms in when warm, 100 ms out (CSS only).
    Entering any trigger before it fires cancels it.
 4. Cool timer fires: remove `.tips-warm`.
 
+The controller remembers which trigger is under the pointer and which holds focus; the group
+cools only when neither is on a trigger (focus leaving the toolbar while the pointer still rests
+on a button keeps it warm).
+
 The show/hide itself is pure CSS (`:hover`, `:focus-visible`, `transition-delay`). The JS only
 decides which delay applies. The constants are pushed to CSS custom properties so there is one
 source of truth.
@@ -47,6 +51,8 @@ source of truth.
 
 - `focusin`/`focusout` feed the same state, and `:focus-visible` shows the tooltip, so
   tabbing through the toolbar warms up the same way. (Addition: the original was hover-only.)
+- Esc hides the visible tooltip (`.tips-dismissed`) until the pointer or focus reaches another
+  trigger (WCAG 1.4.13: dismissible without moving).
 - Each trigger keeps an `aria-label`; the tooltip is decoration and is not announced.
 - Touch: no hover, no tooltip. Make sure the action is clear without it (label or a long-press
   hint elsewhere).

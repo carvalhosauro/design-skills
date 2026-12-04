@@ -34,7 +34,7 @@ don't.
 | `BACKTRACK_PX` | 1.5 px | moving back (away from the flyout) by more than this drops the triangle |
 | `AIM_SLOP_PX` | 12 px | vertical tolerance when projecting the aim line onto the flyout edge |
 | `STILL_MS` | 100 ms | no move for this long counts as stopped (speed 0). Port addition. |
-| `SAFE_NUDGE_PX` | 4 px | triangle apex sits behind the cursor so the cursor stays inside it |
+| `SAFE_NUDGE_PX` | 4 px | apex sits behind the cursor, so the cursor stays inside while level with the flyout |
 
 The first ten were tuned by hand in the original design; keep them unless the user asks.
 
@@ -94,6 +94,11 @@ stacked above the sidebar. Being on top is the point: folders under it can't rec
   the folder on the way to the flyout. Let the triangle decide.
 - Triangle over the whole viewport: it would eat clicks in the content area. Limit it to the
   sidebar, up to the flyout edge.
+- Overlay that can't be hit: the triangle must be a real, hit-testable element above the
+  folders. `pointer-events: none` (or drawing it on a canvas behind) lets folders take hover.
+- Arming a close when the triangle drops over another folder: that close cancels the dwell the
+  folder just started. Hand off to the folder and let hover intent decide.
+- Flyout running off the bottom of the window: clamp its top so the whole list stays visible.
 - Forgetting the release: a triangle that never dissolves makes the sidebar dead while a flyout
   is open.
 - Animating the flyout from its center: grow it from the folder (`transform-origin` at the
@@ -107,6 +112,8 @@ stacked above the sidebar. Being on top is the point: folders under it can't rec
   a ref (not state) to avoid a render per move.
 - **Vue/Svelte:** same split: the controller is framework-free, views implement `open`,
   `close`, `drawSafe`, `flyoutRect`, `folderAt`.
+- The demo's collapsed/expanded switch lives in the wiring (hover handlers are skipped when
+  expanded); the controller itself has no notion of it.
 - Radix/Headless UI menus already have some aim logic for submenus; for a sidebar flyout
   (not a menu submenu) this controller is still needed.
 - Keep `showSafeArea` in prototypes so the user can see the triangle.
