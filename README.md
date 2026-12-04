@@ -42,8 +42,9 @@ as locally. Open any `skills/ref-library/components/*/demo.html` in a browser to
 
 1. `ui-taste` — house rules applied while an agent designs a screen.
 2. `ref-library` — working code, a local demo, and notes (why, timing, pitfalls, credit) for
-   patterns I like, with an index so agents can find them by name. Seeded with sidebar-flyout
-   and warm-tooltips.
+   patterns I like, with an index so agents can find them by name: sidebar-flyout,
+   warm-tooltips, squircle, undo-toast, popover-picker, floating-island, editable-at-rest,
+   sibling-switcher.
 3. `collect-ref` — capture a third-party pattern from a link, screenshot or video and
    re-implement it from scratch into the library, with credit.
 

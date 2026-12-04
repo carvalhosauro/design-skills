@@ -53,3 +53,20 @@ button with the state label reading "warm".
 
 `scripts/package-skill.sh skills/ref-library` → `ref-library/` with SKILL.md, INDEX.md and both
 components' `demo.html` + `NOTES.md`, nothing else.
+
+## Second batch (2026-12-04): 36/36
+
+Same setup, one runner per entry. Each case failed (no demo) before its demo existed.
+
+| Entry | Cases | Result |
+|---|---|---|
+| squircle | smoothing 0 = plain arc (p = r); smoothing 0.6 → p = 1.6 r; radius clamped to half the side (no NaN); native `corner-shape` applied when supported; forced fallback sets `clip-path: path()` and redraws on resize; concentric inner radius = outer − padding | 6/6 |
+| undo-toast | toast with Undo; undo restores and highlights; highlight fades by 1.4 s; toast hides after 5 s; hover pauses it; inline confirm needs two clicks and the delete is undoable; confirm disarms after 3 s; Ctrl+Z undoes | 8/8 |
+| popover-picker | opens below with origin on the trigger edge; flips above from the bottom bar; search focused; arrows reach "Create '…'" and Enter creates and applies it; Esc closes and refocuses the trigger; close duration < open duration | 6/6 |
+| floating-island | hidden with no selection; appears with count; centred at the bottom; shift-click range (checkboxes in sync); Esc clears; action applies to the selection and the island leaves | 6/6 |
+| editable-at-rest | container and pencil visible at rest; click edits with the text selected; Enter saves and flashes; Esc cancels; Tab + Enter edits | 5/5 |
+| sibling-switcher | chevron opens the list with the current item marked; search focused and filters; Enter switches; Esc refocuses the chevron; `[` / `]` step | 5/5 |
+
+Bugs the specs caught while building: Enter in the inline editor bubbled to its wrapper and
+reopened it; the island's checkbox click used `preventDefault`, which reverted the checked state.
+Screenshots of all six were checked by eye.
