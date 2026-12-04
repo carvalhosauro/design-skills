@@ -100,3 +100,6 @@ paraphrases of the user's words.
 - Folders come before loose tabs, but "New tab" is always first so it never ends up at the
   bottom of N tabs.
 - "How do I add and remove pages here?"
+- In chat, asking to name the canvas's "animations to open fast" (warm tooltips: first tooltip
+  waits, the next ones appear almost instantly) and the "mouse-tracking triangle", so they
+  don't need explaining every time.
