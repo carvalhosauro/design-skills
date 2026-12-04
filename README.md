@@ -12,6 +12,7 @@ an agent can be told "use component X as reference for Y". Layout modeled on
 
 | Skill | What it does |
 |---|---|
+| [ui-taste](skills/ui-taste/SKILL.md) | Applies my UI/UX house rules while designing screens: spatial motion, undo feedback, overlays, density, affordance, consistency, completeness. |
 
 ## Install
 
