@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<!--
+  ref-library · sidebar-flyout
+  Hover intent + warm switch + safe triangle on a collapsible sidebar whose folders open a
+  flyout to the side. Origin: the user's own browser design, tuned by hand; re-implemented here
+  in plain JS. The reusable logic is in the PATTERN CORE script section; the rest is demo.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sidebar-flyout · hover intent, warm switch, safe triangle</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --surface: #ffffff; --rail: #efeeea; --line: #e2e0da;
+    --text: #1d1d1b; --muted: #6b6a64; --accent: #3b5bdb; --accent-soft: #e8edfd;
+    --r-outer: 12px; --pad: 6px; --r-inner: calc(var(--r-outer) - var(--pad));
+    --rail-w: 64px; --rail-w-open: 232px; --folder-h: 40px;
+    --d-in: 240ms; --d-out: 150ms;
+    --e-out: cubic-bezier(.2, .8, .2, 1); --e-in: cubic-bezier(.4, 0, 1, 1);
+    --safe-debug: rgba(139, 92, 246, .28);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text);
+         background: var(--bg); display: flex; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* rail */
+  .rail { width: var(--rail-w); flex: none; background: var(--rail); border-right: 1px solid var(--line);
+          display: flex; flex-direction: column; padding: 12px 8px; gap: 4px;
+          transition: width var(--d-in) var(--e-out); position: relative; z-index: 10; }
+  .rail.open { width: var(--rail-w-open); }
+  .brand { height: 40px; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+  .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--text); flex: none; }
+  .brand-name, .folder-label, .folder-count { white-space: nowrap; overflow: hidden; opacity: 0;
+          transition: opacity var(--d-out) var(--e-in); }
+  .rail.open .brand-name, .rail.open .folder-label, .rail.open .folder-count { opacity: 1; transition: opacity var(--d-in) var(--e-out) 60ms; }
+  .folder { height: var(--folder-h); display: flex; align-items: center; gap: 10px; padding: 0 9px;
+            border-radius: 10px; width: 100%; text-align: left; }
+  .folder:hover, .folder[aria-expanded="true"] { background: rgba(0, 0, 0, .06); }
+  .folder-icon { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center;
+                 font-size: 12px; font-weight: 600; color: #fff; }
+  .folder-label { flex: 1; }
+  .folder-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .inline-list { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--d-out) var(--e-in); }
+  .inline-list.show { grid-template-rows: 1fr; transition: grid-template-rows var(--d-in) var(--e-out); }
+  .inline-list > div { overflow: hidden; padding-left: 32px; }
+
+  /* flyout (grows from its folder) */
+  .flyout { position: fixed; width: 272px; background: var(--surface); border: 1px solid var(--line);
+            border-radius: var(--r-outer); padding: var(--pad); z-index: 30;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .06);
+            opacity: 0; transform: translateX(-6px) scale(.96); visibility: hidden;
+            transition: opacity var(--d-out) var(--e-in), transform var(--d-out) var(--e-in), visibility 0s linear var(--d-out); }
+  .flyout.show { opacity: 1; transform: none; visibility: visible;
+                 transition: opacity var(--d-in) var(--e-out), transform var(--d-in) var(--e-out), visibility 0s; }
+  .flyout-head { height: 42px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px;
+                 font-weight: 600; }
+  .flyout-head small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .tab { height: 42px; width: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 8px;
+         border-radius: var(--r-inner); text-align: left; }
+  .tab:hover, .tab:focus-visible { background: var(--accent-soft); outline: none; }
+  .tab b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab span { color: var(--muted); font-size: 12px; }
+
+  /* safe triangle overlay: covers the rail up to the flyout edge, shaped by clip-path */
+  .safe-area { position: fixed; left: 0; top: 0; height: 100vh; z-index: 20; display: none; }
+  .safe-area.on { display: block; }
+  .safe-area.debug { background: var(--safe-debug); }
+
+  /* content + controls */
+  main { flex: 1; padding: 40px 48px; overflow: auto; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 28px; max-width: 620px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-outer); padding: 18px 20px;
+          max-width: 620px; }
+  .toggle { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .toggle:first-of-type { border-top: 0; }
+  .toggle input { margin-top: 3px; accent-color: var(--accent); }
+  .toggle small { display: block; color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flyout, .flyout.show { transform: none !important; }
+    .rail, .inline-list, .inline-list.show { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <nav class="rail" id="rail" aria-label="Folders">
+    <div class="brand"><div class="brand-mark"></div><span class="brand-name">Workspace</span></div>
+  </nav>
+  <div class="safe-area" id="safe" aria-hidden="true"></div>
+  <div class="flyout" id="flyout" data-flyout role="menu" aria-hidden="true"></div>
+
+  <main>
+    <h1>Sidebar flyout</h1>
+    <p class="lead">Hover a folder in the collapsed sidebar. Pass over folders quickly and nothing opens; rest
+      on one and its tabs appear. Then move diagonally to the list across other folders: it stays.
+      Turn each pattern off to feel what it adds.</p>
+    <div class="card" id="controls">
+      <label class="toggle"><input type="checkbox" data-toggle="collapsed" checked>
+        <span>Collapsed sidebar<small>Flyouts in compact mode; expanded mode expands folders in place.</small></span></label>
+      <label class="toggle"><input type="checkbox" data-toggle="intent" checked>
+        <span>Hover intent<small>Opens only after the pointer slows and rests (≥ 0.5 px/ms is a pass).</small></span></label>
+      <label class="toggle"><input type="checkbox" data-toggle="warm" checked>
+        <span>Warm switch<small>With one flyout open, the next opens in 200 ms instead of 300 ms.</small></span></label>
+      <label class="toggle"><input type="checkbox" data-toggle="triangle" checked>
+        <span>Safe triangle<small>Keeps the flyout while you travel to it; folders on the way can't steal hover.</small></span></label>
+      <label class="toggle"><input type="checkbox" data-toggle="showSafeArea">
+        <span>Show safe area<small>Paints the triangle so you can tune it by eye.</small></span></label>
+    </div>
+  </main>
+
+<script>
+// === CONSTANTS ===
+const PASS_SPEED = 0.5;        // px/ms; at or above, the pointer is passing through: don't open
+const DWELL_MS = 300;          // slow pointer resting this long on a folder opens its flyout
+const WARM_DWELL_MS = 200;     // dwell while another flyout is already open (warm switch)
+const AIM_GRACE_MS = 500;      // leaving the folder while aiming at the open flyout
+const LEAVE_MS = 180;          // leaving the folder in any other direction
+const FLYOUT_LEAVE_MS = 300;   // leaving the flyout itself
+const SAFE_RELEASE_MS = 220;   // the triangle dissolves after the pointer stops this long
+const STOP_CLOSE_MS = 150;     // pointer stopped outside folder and flyout: close
+const BACKTRACK_PX = 1.5;      // moving back (away from the flyout) by more than this drops the triangle
+const AIM_SLOP_PX = 12;        // vertical tolerance when projecting the aim line onto the flyout edge
+const STILL_MS = 100;          // no pointer move for this long counts as stopped (speed 0)
+const SAFE_NUDGE_PX = 4;       // apex sits behind the cursor so it stays inside while level with the flyout
+
+// === PATTERN CORE ===
+// Pure helpers plus one controller. The controller knows nothing about markup: it is told about
+// pointer/keyboard events and asks the view to open, close, and draw the triangle.
+
+const pt = (e) => ({ x: e.clientX, y: e.clientY, t: performance.now() });
+
+/** Pointer speed in px/ms between two samples. */
+function pointerSpeed(a, b) {
+  return Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, b.t - a.t);
+}
+
+/**
+ * Is the pointer heading toward the flyout? Projects the last movement onto the flyout's near
+ * (left) edge and checks it lands within the flyout's vertical span, with some slop.
+ */
+function isAimingAt(prev, cur, flyRect) {
+  if (!prev || !flyRect) return false;
+  const dx = cur.x - prev.x, dy = cur.y - prev.y;
+  if (dx <= 0) return false;
+  const d = flyRect.left - cur.x;
+  if (d <= 0) return true;
+  const yAt = cur.y + (dy / dx) * d;
+  return yAt >= flyRect.top - AIM_SLOP_PX && yAt <= flyRect.bottom + AIM_SLOP_PX;
+}
+
+/** Triangle from the pointer to the flyout's two near corners, as a CSS clip-path polygon. */
+function safePolygon(apex, flyRect) {
+  return `polygon(${apex.x}px ${apex.y}px, ${flyRect.left}px ${flyRect.top}px, ${flyRect.left}px ${flyRect.bottom}px)`;
+}
+
+/**
+ * view: {
+ *   flyoutRect() → DOMRect | null      current flyout box (null when closed)
+ *   folderAt(x, y) → id | null         folder under a point (ignoring the overlay)
+ *   open(id, pinned), close(), drawSafe(apex | null)
+ * }
+ * opts: { intent, warm, triangle } live flags (read on every event).
+ */
+function createFlyoutController(view, opts) {
+  const s = { openId: null, pinned: false, safe: null, cand: null, v: 0, prev: null, pprev: null,
+              last: null, flyHover: false, dwellT: 0, closeT: 0, safeT: 0 };
+
+  const clear = (...names) => names.forEach((n) => { clearTimeout(s[n]); s[n] = 0; });
+  const speedNow = () => (s.prev && performance.now() - s.prev.t > STILL_MS ? 0 : s.v);
+
+  function open(id, pinned) {
+    clear('dwellT', 'closeT');
+    s.openId = id; s.pinned = !!pinned;
+    view.open(id, s.pinned);
+  }
+  function close() {
+    clear('dwellT', 'closeT', 'safeT');
+    s.openId = null; s.pinned = false; s.flyHover = false;
+    setSafe(null);
+    view.close();
+  }
+  function setSafe(apex) { s.safe = apex; view.drawSafe(apex); }
+
+  function armDwell() {
+    clear('dwellT');
+    const id = s.cand;
+    if (!id || s.openId === id || s.pinned) return;
+    if (!opts.intent) { open(id, false); return; }
+    const delay = s.openId && opts.warm ? WARM_DWELL_MS : DWELL_MS;
+    s.dwellT = setTimeout(() => {
+      // re-check at fire time: same candidate, pointer still slow
+      if (s.cand === id && speedNow() < PASS_SPEED) open(id, false);
+    }, delay);
+  }
+
+  function dropSafe() {
+    clear('safeT');
+    if (s.safe) setSafe(null);
+    if (s.flyHover || !s.openId || s.pinned) return;
+    const p = s.last;
+    const under = p ? view.folderAt(p.x, p.y) : null;
+    if (under === s.openId) return;
+    // the overlay was hiding a folder under the pointer: hand off to it (hover intent decides)
+    // and don't arm a close, or closing would cancel the dwell just started
+    if (under) { if (under !== s.cand) onFolderEnter(under, p); return; }
+    clear('closeT');
+    s.closeT = setTimeout(() => { if (!s.flyHover && s.openId && !s.pinned) close(); }, STOP_CLOSE_MS);
+  }
+
+  function onFolderEnter(id, e) {
+    clear('closeT');
+    s.prev = e.t ? e : pt(e); s.pprev = null; s.v = 0;
+    s.cand = id;
+    armDwell();
+  }
+
+  function onFolderMove(e) {
+    const p = pt(e);
+    if (s.prev) s.v = pointerSpeed(s.prev, p);
+    s.pprev = s.prev; s.prev = p;
+    if (s.v >= PASS_SPEED) armDwell(); // still passing: push the dwell back
+  }
+
+  function onFolderLeave(e) {
+    clear('dwellT');
+    s.cand = null;
+    if (!s.openId || s.pinned) return;
+    if (s.safe) return; // the triangle owns the close decision
+    clear('closeT');
+    const aiming = isAimingAt(s.pprev || s.prev, pt(e), view.flyoutRect());
+    s.closeT = setTimeout(close, aiming ? AIM_GRACE_MS : LEAVE_MS);
+  }
+
+  function onWindowMove(e) {
+    const p = pt(e);
+    const last = s.last; s.last = p;
+    if (!opts.triangle || !s.openId || s.pinned) { if (s.safe) setSafe(null); return; }
+    const fr = view.flyoutRect();
+    if (!fr || p.x >= fr.left) return;
+    const dx = last ? p.x - last.x : 0;
+    if (dx < -BACKTRACK_PX) { dropSafe(); return; }
+    if (dx <= 0.3 && !s.safe) return;
+    clear('safeT');
+    s.safeT = setTimeout(dropSafe, SAFE_RELEASE_MS);
+    setSafe({ x: p.x - SAFE_NUDGE_PX, y: p.y });
+  }
+
+  function onFlyoutEnter() { s.flyHover = true; clear('closeT'); if (s.safe) { clear('safeT'); setSafe(null); } }
+  function onFlyoutLeave() {
+    s.flyHover = false;
+    if (!s.openId || s.pinned) return;
+    clear('closeT');
+    s.closeT = setTimeout(() => { if (!s.flyHover) close(); }, FLYOUT_LEAVE_MS);
+  }
+
+  /** Click / Enter / Space: open instantly and pin; again on the same folder closes. */
+  function onFolderActivate(id) {
+    if (s.openId === id && s.pinned) close(); else open(id, true);
+  }
+  function onOutsidePointerDown() { if (s.openId && s.pinned) close(); }
+
+  return { onFolderEnter, onFolderMove, onFolderLeave, onWindowMove, onFlyoutEnter, onFlyoutLeave,
+           onFolderActivate, onOutsidePointerDown, close,
+           state: () => ({ openId: s.openId, pinned: s.pinned, safe: !!s.safe }) };
+}
+
+// === DEMO ===
+const FOLDERS = [
+  { id: 'a', name: 'Inbox', color: '#3b5bdb', tabs: [['Weekly planning notes', 'docs.example.com'], ['Team standup', 'meet.example.com'], ['Support queue', 'help.example.com']] },
+  { id: 'b', name: 'Projects', color: '#2f9e44', tabs: [['Roadmap Q3', 'board.example.com'], ['Pricing page draft', 'site.example.com']] },
+  { id: 'c', name: 'Reading', color: '#e8590c', tabs: [['On calm interfaces', 'essays.example.org'], ['Motion that explains', 'blog.example.org'], ['Designing for focus', 'notes.example.org'], ['Long-form archive', 'read.example.org']] },
+  { id: 'd', name: 'Design', color: '#ae3ec9', tabs: [['Component audit', 'files.example.com'], ['Icon set v2', 'files.example.com']] },
+  { id: 'e', name: 'Archive', color: '#495057', tabs: [['Old invoices', 'drive.example.com']] },
+];
+
+const opts = { intent: true, warm: true, triangle: true, flyoutMode: true, showSafeArea: false };
+const rail = document.getElementById('rail');
+const flyout = document.getElementById('flyout');
+const safeEl = document.getElementById('safe');
+const folderEls = {};
+
+FOLDERS.forEach((f) => {
+  const btn = document.createElement('button');
+  btn.className = 'folder'; btn.dataset.folder = f.id;
+  btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-label', `${f.name}, ${f.tabs.length} tabs`);
+  btn.innerHTML = `<span class="folder-icon" style="background:${f.color}">${f.name[0]}</span>
+    <span class="folder-label">${f.name}</span><span class="folder-count">${f.tabs.length}</span>`;
+  const inline = document.createElement('div');
+  inline.className = 'inline-list';
+  inline.inert = true; // collapsed lists stay out of the Tab order
+  inline.innerHTML = `<div>${f.tabs.map(([t, d]) => `<button class="tab"><b>${t}</b><span>${d}</span></button>`).join('')}</div>`;
+  rail.append(btn, inline);
+  folderEls[f.id] = { btn, inline };
+});
+
+const view = {
+  flyoutRect() { return ctl && ctl.state().openId ? flyout.getBoundingClientRect() : null; },
+  folderAt(x, y) {
+    const hit = document.elementsFromPoint(x, y).find((el) => el.closest && el.closest('[data-folder]'));
+    return hit ? hit.closest('[data-folder]').dataset.folder : null;
+  },
+  open(id, pinned) {
+    const f = FOLDERS.find((x) => x.id === id);
+    const r = folderEls[id].btn.getBoundingClientRect();
+    flyout.innerHTML = `<div class="flyout-head">${f.name}<small>${f.tabs.length} tabs</small></div>` +
+      f.tabs.map(([t, d]) => `<button class="tab" role="menuitem"><b>${t}</b><span>${d}</span></button>`).join('');
+    // align with the folder, but keep the whole flyout inside the viewport
+    const top = Math.max(8, Math.min(r.top - 6, innerHeight - flyout.offsetHeight - 8));
+    flyout.style.left = `${rail.getBoundingClientRect().right + 6}px`;
+    flyout.style.top = `${top}px`;
+    flyout.style.transformOrigin = `0 ${r.top + r.height / 2 - top}px`; // grow from the folder
+    flyout.classList.add('show'); flyout.setAttribute('aria-hidden', 'false');
+    Object.values(folderEls).forEach((x) => x.btn.setAttribute('aria-expanded', String(x === folderEls[id])));
+    flyout.dataset.pinned = String(pinned);
+  },
+  close() {
+    flyout.classList.remove('show'); flyout.setAttribute('aria-hidden', 'true');
+    Object.values(folderEls).forEach((x) => x.btn.setAttribute('aria-expanded', 'false'));
+  },
+  drawSafe(apex) {
+    if (!apex) { safeEl.classList.remove('on'); return; }
+    const fr = flyout.getBoundingClientRect();
+    safeEl.style.width = `${fr.left}px`;
+    safeEl.style.clipPath = safePolygon(apex, fr);
+    safeEl.classList.add('on');
+  },
+};
+
+const ctl = createFlyoutController(view, opts);
+
+// wiring
+Object.entries(folderEls).forEach(([id, { btn, inline }]) => {
+  // hover only drives flyouts in the collapsed rail; the expanded rail expands in place on click
+  btn.addEventListener('pointerenter', (e) => opts.flyoutMode && ctl.onFolderEnter(id, e));
+  btn.addEventListener('pointermove', (e) => opts.flyoutMode && ctl.onFolderMove(e));
+  btn.addEventListener('pointerleave', (e) => opts.flyoutMode && ctl.onFolderLeave(e));
+  btn.addEventListener('click', () => {
+    if (opts.flyoutMode) ctl.onFolderActivate(id);
+    else { const show = !inline.classList.contains('show'); inline.classList.toggle('show', show); inline.inert = !show; btn.setAttribute('aria-expanded', String(show)); }
+  });
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && ctl.state().openId === id) { e.preventDefault(); flyout.querySelector('.tab')?.focus(); }
+  });
+});
+window.addEventListener('pointermove', (e) => ctl.onWindowMove(e));
+flyout.addEventListener('pointerenter', () => ctl.onFlyoutEnter());
+flyout.addEventListener('pointerleave', () => ctl.onFlyoutLeave());
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('[data-folder], [data-flyout], #controls')) ctl.onOutsidePointerDown();
+});
+flyout.addEventListener('keydown', (e) => {
+  const items = [...flyout.querySelectorAll('.tab')];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const id = ctl.state().openId;
+  if (!id) return;
+  ctl.close();
+  folderEls[id].btn.focus();
+});
+
+function setOpts(o) {
+  Object.assign(opts, o);
+  if ('collapsed' in o) {
+    opts.flyoutMode = !!o.collapsed;
+    rail.classList.toggle('open', !o.collapsed);
+    ctl.close();
+    if (o.collapsed) Object.values(folderEls).forEach((x) => { x.inline.classList.remove('show'); x.inline.inert = true; });
+  }
+  safeEl.classList.toggle('debug', !!opts.showSafeArea);
+  document.querySelectorAll('[data-toggle]').forEach((el) => {
+    const k = el.dataset.toggle;
+    el.checked = k === 'collapsed' ? opts.flyoutMode : !!opts[k];
+  });
+}
+document.querySelectorAll('[data-toggle]').forEach((el) =>
+  el.addEventListener('change', () => setOpts({ [el.dataset.toggle]: el.checked })));
+
+// test hook (not part of the pattern)
+window.__flyout = { state: () => ctl.state(), set: setOpts,
+  constants: { PASS_SPEED, DWELL_MS, WARM_DWELL_MS, AIM_GRACE_MS, LEAVE_MS, FLYOUT_LEAVE_MS,
+               SAFE_RELEASE_MS, STOP_CLOSE_MS, BACKTRACK_PX, AIM_SLOP_PX } };
+</script>
+</body>
+</html>

@@ -42,4 +42,66 @@ fixture "$TMP/long"
 printf -- '---\nname: demo\ndescription: %s\n---\nSee [a](references/a.md).\n' "$(printf 'x%.0s' {1..1025})" > "$TMP/long/skills/demo/SKILL.md"
 expect long_description_fails "$TMP/long" 1 "1024"
 
+# portability allow-list
+fixture "$TMP/htmlout";   echo '<p>x</p>' > "$TMP/htmlout/skills/demo/x.html"; git -C "$TMP/htmlout" add skills
+expect html_outside_components_fails "$TMP/htmlout" 1 "markdown"
+
+fixture "$TMP/jsfile";    mkdir -p "$TMP/jsfile/skills/demo/components/a"; echo 'x' > "$TMP/jsfile/skills/demo/components/a/x.js"
+expect js_file_fails "$TMP/jsfile" 1 "markdown"
+
+fixture "$TMP/txtfile";   echo 'x' > "$TMP/txtfile/skills/demo/notes.txt"
+expect unknown_extension_fails "$TMP/txtfile" 1 "markdown"
+
+fixture "$TMP/htmlin";    mkdir -p "$TMP/htmlin/skills/demo/components/a"
+echo '<p>x</p>' > "$TMP/htmlin/skills/demo/components/a/demo.html"; printf 'png' > "$TMP/htmlin/skills/demo/components/a/a.png"
+expect html_in_components_passes "$TMP/htmlin" 0
+
+# ref-library structure guard
+RL=$ROOT/tests/ref-library.test.sh
+reflib() { # reflib <dir>: valid ref-library fixture with one entry
+  local c=$1/skills/ref-library/components/demo-entry
+  mkdir -p "$c"
+  printf '| Name | Aliases | What it is | Entry |\n|---|---|---|---|\n| demo | d | x | `components/demo-entry` |\n' > "$1/skills/ref-library/INDEX.md"
+  printf '<script>\n// === CONSTANTS ===\nconst FOO_MS = 1;\n// === PATTERN CORE ===\n// === DEMO ===\n</script>\n' > "$c/demo.html"
+  printf '## Constants\n\n| Constant | Value |\n|---|---|\n| `FOO_MS` | 1 |\n' > "$c/NOTES.md"
+}
+expect_rl() { # expect_rl <name> <dir> <0|1> [substring]
+  local out rc; out=$(bash "$RL" "$2" 2>&1); rc=$?
+  if { [ "$3" = 0 ] && [ $rc -eq 0 ]; } || { [ "$3" = 1 ] && [ $rc -ne 0 ] && [[ "$out" == *"${4:-}"* ]]; }
+  then pass "$1"; else fail "$1" "rc=$rc out=$(echo "$out" | grep FAIL | head -2)"; fi
+}
+
+reflib "$TMP/rl-ok";     expect_rl valid_ref_library_passes "$TMP/rl-ok" 0
+reflib "$TMP/rl-idx";    sed -i 's/demo-entry`/missing-entry`/' "$TMP/rl-idx/skills/ref-library/INDEX.md"
+expect_rl index_path_missing_fails "$TMP/rl-idx" 1 "missing-entry"
+reflib "$TMP/rl-mark";   sed -i '/PATTERN CORE/d' "$TMP/rl-mark/skills/ref-library/components/demo-entry/demo.html"
+expect_rl demo_missing_marker_fails "$TMP/rl-mark" 1 "PATTERN CORE"
+reflib "$TMP/rl-ext";    echo '<script src="https://cdn.example/x.js"></script>' >> "$TMP/rl-ext/skills/ref-library/components/demo-entry/demo.html"
+expect_rl demo_external_resource_fails "$TMP/rl-ext" 1 "external"
+reflib "$TMP/rl-const";  printf '| `BAR_MS` | 2 |\n' >> "$TMP/rl-const/skills/ref-library/components/demo-entry/NOTES.md"
+expect_rl constant_not_in_demo_fails "$TMP/rl-const" 1 "BAR_MS"
+reflib "$TMP/rl-files";  rm "$TMP/rl-files/skills/ref-library/components/demo-entry/NOTES.md"
+expect_rl entry_missing_notes_fails "$TMP/rl-files" 1 "NOTES.md"
+
+D=skills/ref-library/components/demo-entry
+reflib "$TMP/rl-val";    sed -i 's/| `FOO_MS` | 1 |/| `FOO_MS` | 2 |/' "$TMP/rl-val/$D/NOTES.md"
+expect_rl constant_value_drift_fails "$TMP/rl-val" 1 "FOO_MS"
+reflib "$TMP/rl-nocon";  printf '## What\n\nx\n' > "$TMP/rl-nocon/$D/NOTES.md"
+expect_rl notes_without_constants_fails "$TMP/rl-nocon" 1 "no documented constants"
+reflib "$TMP/rl-order";  printf '<script>\n// === PATTERN CORE ===\n// === CONSTANTS ===\nconst FOO_MS = 1;\n// === DEMO ===\n</script>\n' > "$TMP/rl-order/$D/demo.html"
+expect_rl markers_out_of_order_fails "$TMP/rl-order" 1 "order"
+reflib "$TMP/rl-orph";   cp -r "$TMP/rl-orph/$D" "$TMP/rl-orph/skills/ref-library/components/stray-entry"
+expect_rl orphan_entry_fails "$TMP/rl-orph" 1 "stray-entry"
+reflib "$TMP/rl-proto";  echo '<img src="//cdn.example/x.png">' >> "$TMP/rl-proto/$D/demo.html"
+expect_rl protocol_relative_url_fails "$TMP/rl-proto" 1 "external"
+reflib "$TMP/rl-imp";    echo "import x from 'https://esm.example/x';" >> "$TMP/rl-imp/$D/demo.html"
+expect_rl static_import_url_fails "$TMP/rl-imp" 1 "external"
+
+# allow-list edge cases
+fixture "$TMP/nested";    mkdir -p "$TMP/nested/skills/demo/references/components"
+echo '<p>x</p>' > "$TMP/nested/skills/demo/references/components/x.html"
+expect nested_components_html_fails "$TMP/nested" 1 "markdown"
+fixture "$TMP/symlink";   ln -s references/a.md "$TMP/symlink/skills/demo/link.md"
+expect symlink_in_skills_fails "$TMP/symlink" 1 "markdown"
+
 [ "$fails" -eq 0 ] || { echo "$fails test(s) failed"; exit 1; }
