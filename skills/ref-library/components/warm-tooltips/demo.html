@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!--
+  ref-library · warm-tooltips
+  The first tooltip waits; while the pointer (or focus) hops between triggers the next ones
+  appear almost instantly; after a pause away from every trigger they wait again.
+  Origin: the user's own browser design, re-implemented in plain JS + CSS. The reusable logic is
+  in the PATTERN CORE script section and the .tips-warm CSS rules.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>warm-tooltips</title>
+<style>
+  :root { --bg: #f6f6f4; --surface: #fff; --line: #e2e0da; --text: #1d1d1b; --muted: #6b6a64; --accent: #3b5bdb;
+          /* set from the JS constants so CSS and JS share one source */
+          --tip-delay: 450ms; --tip-warm: 40ms; --tip-fade-in: 140ms; --tip-fade-warm: 80ms; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+         color: var(--text); background: var(--bg); display: grid; place-content: center; gap: 28px; }
+  h1 { font-size: 22px; margin: 0; text-align: center; }
+  p { color: var(--muted); margin: 0; max-width: 520px; text-align: center; }
+  .toolbar { display: flex; gap: 4px; padding: 6px; background: var(--surface); border: 1px solid var(--line);
+             border-radius: 12px; justify-self: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .05); }
+  .toolbar button { width: 38px; height: 38px; border: 0; border-radius: 8px; background: none; cursor: pointer;
+                    color: var(--text); display: grid; place-items: center; }
+  .toolbar button:hover { background: rgba(0, 0, 0, .06); }
+  .toolbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .toolbar svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8;
+                 stroke-linecap: round; stroke-linejoin: round; }
+  .sep { width: 1px; margin: 6px 4px; background: var(--line); }
+  .state { justify-self: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* tooltip: bubble from data-tip, never takes pointer events */
+  [data-tip] { position: relative; }
+  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; translate: -50% 0;
+    white-space: nowrap; pointer-events: none; opacity: 0; z-index: 10; background: #26262a; color: #f5f5f7;
+    font-size: 12px; font-weight: 500; padding: 5px 9px; border-radius: 7px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .25); transition: opacity 100ms ease 0s; }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after {
+    opacity: 1; transition: opacity var(--tip-fade-in) ease var(--tip-delay); }
+  /* warm: same rule, near-zero delay */
+  .tips-warm [data-tip]:hover::after, .tips-warm [data-tip]:focus-visible::after {
+    transition: opacity var(--tip-fade-warm) ease var(--tip-warm); }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-tip]::after { transition-duration: 0s !important; }
+  }
+</style>
+</head>
+<body>
+  <h1>Warm tooltips</h1>
+  <p>Hover one button and wait for its tooltip. Now slide across the others: they answer
+     instantly. Step away for a moment and it waits again. Tab works the same.</p>
+
+  <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting">
+    <button data-tip="Bold" aria-label="Bold"><svg viewBox="0 0 24 24"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/></svg></button>
+    <button data-tip="Italic" aria-label="Italic"><svg viewBox="0 0 24 24"><path d="M14 5h-4M14 19h-4M14 5l-4 14"/></svg></button>
+    <button data-tip="Underline" aria-label="Underline"><svg viewBox="0 0 24 24"><path d="M7 5v6a5 5 0 0 0 10 0V5M6 20h12"/></svg></button>
+    <span class="sep" aria-hidden="true"></span>
+    <button data-tip="Bulleted list" aria-label="Bulleted list"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button>
+    <button data-tip="Numbered list" aria-label="Numbered list"><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1V9M4 15h2.5L4 18h2.5"/></svg></button>
+    <button data-tip="Link" aria-label="Link"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg></button>
+    <span class="sep" aria-hidden="true"></span>
+    <button data-tip="Undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button data-tip="Redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+  </div>
+  <div class="state" id="state" aria-live="off">cold</div>
+
+<script>
+// === CONSTANTS ===
+const TIP_DELAY_MS = 450;   // first tooltip delay
+const TIP_WARM_MS = 40;     // tooltip delay while warm
+const TIP_COOL_MS = 700;    // time away from every trigger before going cold
+
+// === PATTERN CORE ===
+/**
+ * Warm/cold state for a group of tooltip triggers. CSS shows each tooltip with a delay;
+ * this only decides which delay applies by toggling `warmClass` on the container.
+ * - Warm starts once a tooltip has actually been shown (TIP_DELAY_MS on one trigger).
+ * - Moving between triggers keeps it warm.
+ * - TIP_COOL_MS away from every trigger goes cold.
+ * Hover and keyboard focus feed the same state.
+ */
+function createWarmTooltips(container, { selector = '[data-tip]', warmClass = 'tips-warm', onChange } = {}) {
+  let warm = false, warmT = 0, coolT = 0;
+  const set = (v) => { if (warm === v) return; warm = v; container.classList.toggle(warmClass, v); onChange && onChange(v); };
+  const trigger = (el) => (el && el.closest ? el.closest(selector) : null);
+
+  function enter(e) {
+    const t = trigger(e.target);
+    if (!t || trigger(e.relatedTarget) === t) return; // moving inside the same trigger (e.g. over its icon)
+    clearTimeout(coolT);
+    if (warm) return;
+    clearTimeout(warmT);
+    warmT = setTimeout(() => set(true), TIP_DELAY_MS);
+  }
+  function leave(e) {
+    if (!trigger(e.target)) return;
+    if (trigger(e.relatedTarget)) return; // hopping to another trigger
+    clearTimeout(warmT);
+    clearTimeout(coolT);
+    if (warm) coolT = setTimeout(() => set(false), TIP_COOL_MS);
+  }
+
+  container.addEventListener('pointerover', enter);
+  container.addEventListener('pointerout', leave);
+  container.addEventListener('focusin', enter);
+  container.addEventListener('focusout', leave);
+  container.style.setProperty('--tip-delay', `${TIP_DELAY_MS}ms`);
+  container.style.setProperty('--tip-warm', `${TIP_WARM_MS}ms`);
+
+  return { warm: () => warm,
+           destroy() { clearTimeout(warmT); clearTimeout(coolT);
+             ['pointerover', 'focusin'].forEach((t) => container.removeEventListener(t, enter));
+             ['pointerout', 'focusout'].forEach((t) => container.removeEventListener(t, leave)); } };
+}
+
+// === DEMO ===
+const stateEl = document.getElementById('state');
+const tips = createWarmTooltips(document.getElementById('toolbar'), {
+  onChange: (w) => { stateEl.textContent = w ? 'warm' : 'cold'; },
+});
+window.__tips = { warm: tips.warm }; // test hook (not part of the pattern)
+</script>
+</body>
+</html>
