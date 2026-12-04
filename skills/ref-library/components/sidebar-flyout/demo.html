@@ -206,8 +206,9 @@ function createFlyoutController(view, opts) {
     const p = s.last;
     const under = p ? view.folderAt(p.x, p.y) : null;
     if (under === s.openId) return;
-    // the overlay was hiding the folder under the pointer: let it respond now
-    if (under && under !== s.cand) onFolderEnter(under, p);
+    // the overlay was hiding a folder under the pointer: hand off to it (hover intent decides)
+    // and don't arm a close, or closing would cancel the dwell just started
+    if (under) { if (under !== s.cand) onFolderEnter(under, p); return; }
     clear('closeT');
     s.closeT = setTimeout(() => { if (!s.flyHover && s.openId && !s.pinned) close(); }, STOP_CLOSE_MS);
   }
@@ -296,6 +297,7 @@ FOLDERS.forEach((f) => {
     <span class="folder-label">${f.name}</span><span class="folder-count">${f.tabs.length}</span>`;
   const inline = document.createElement('div');
   inline.className = 'inline-list';
+  inline.inert = true; // collapsed lists stay out of the Tab order
   inline.innerHTML = `<div>${f.tabs.map(([t, d]) => `<button class="tab"><b>${t}</b><span>${d}</span></button>`).join('')}</div>`;
   rail.append(btn, inline);
   folderEls[f.id] = { btn, inline };
@@ -343,7 +345,7 @@ Object.entries(folderEls).forEach(([id, { btn, inline }]) => {
   btn.addEventListener('pointerleave', (e) => ctl.onFolderLeave(e));
   btn.addEventListener('click', () => {
     if (opts.flyoutMode) ctl.onFolderActivate(id);
-    else { const show = !inline.classList.contains('show'); inline.classList.toggle('show', show); btn.setAttribute('aria-expanded', String(show)); }
+    else { const show = !inline.classList.contains('show'); inline.classList.toggle('show', show); inline.inert = !show; btn.setAttribute('aria-expanded', String(show)); }
   });
   btn.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' && ctl.state().openId === id) { e.preventDefault(); flyout.querySelector('.tab')?.focus(); }
@@ -377,7 +379,7 @@ function setOpts(o) {
     opts.flyoutMode = !!o.collapsed;
     rail.classList.toggle('open', !o.collapsed);
     ctl.close();
-    if (o.collapsed) Object.values(folderEls).forEach((x) => x.inline.classList.remove('show'));
+    if (o.collapsed) Object.values(folderEls).forEach((x) => { x.inline.classList.remove('show'); x.inline.inert = true; });
   }
   safeEl.classList.toggle('debug', !!opts.showSafeArea);
   document.querySelectorAll('[data-toggle]').forEach((el) => {

@@ -88,7 +88,8 @@ function createWarmTooltips(container, { selector = '[data-tip]', warmClass = 't
   const trigger = (el) => (el && el.closest ? el.closest(selector) : null);
 
   function enter(e) {
-    if (!trigger(e.target)) return;
+    const t = trigger(e.target);
+    if (!t || trigger(e.relatedTarget) === t) return; // moving inside the same trigger (e.g. over its icon)
     clearTimeout(coolT);
     if (warm) return;
     clearTimeout(warmT);
