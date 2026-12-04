@@ -26,6 +26,15 @@ an agent can be told "use component X as reference for Y". Layout modeled on
 Use the GitHub path instead of the local one once the repo is published. Plugin skills are
 namespaced: `/design-skills:<skill>`. Claude also picks them up on its own when a request matches.
 
+### claude.ai
+
+```bash
+scripts/package-skill.sh skills/ui-taste   # → dist/ui-taste.zip
+```
+
+Upload the zip in Customize → Skills (labels vary by plan; "Create and edit files" must be on).
+The skill is markdown only, so it works the same there as locally.
+
 ## Roadmap
 
 1. `ui-taste` — house rules applied while an agent designs a screen.
