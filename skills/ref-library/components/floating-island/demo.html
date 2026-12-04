@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<!--
+  ref-library · floating-island
+  Bulk actions in a pill floating at the bottom center, shown only while something is
+  selected. Shift-click selects a range, Esc clears, the count uses tabular numbers.
+  Origin: the user's own house rules (ui-taste motion.md / overlays.md), re-implemented in
+  plain JS. Reusable logic: PATTERN CORE section.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>floating-island · bulk actions</title>
+<style>
+  :root { --bg: #f6f6f4; --surface: #fff; --line: #e2e0da; --text: #1d1d1b; --muted: #6b6a64; --accent: #3b5bdb; --sel: #edf2ff;
+          --d-in: 240ms; --d-out: 160ms; --e-out: cubic-bezier(.2, .8, .2, 1); --e-in: cubic-bezier(.4, 0, 1, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 48px 120px; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; max-width: 620px; }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  table { width: 100%; max-width: 760px; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-top: 1px solid var(--line); }
+  thead th { border-top: 0; color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; }
+  tr[data-selected="true"] td { background: var(--sel); }
+  tr[data-done="true"] td:nth-child(2) { color: var(--muted); text-decoration: line-through; }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+
+  .island { position: fixed; left: 50%; bottom: 24px; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 16px;
+            background: #1d1d1b; color: #f8f9fa; border-radius: 999px; box-shadow: 0 12px 32px rgba(0, 0, 0, .25); z-index: 30;
+            opacity: 0; transform: translate(-50%, 16px) scale(.98); visibility: hidden;
+            transition: opacity var(--d-out) var(--e-in), transform var(--d-out) var(--e-in), visibility 0s linear var(--d-out); }
+  .island.show { opacity: 1; transform: translate(-50%, 0); visibility: visible;
+                 transition: opacity var(--d-in) var(--e-out), transform var(--d-in) var(--e-out), visibility 0s; }
+  .island .count { font-variant-numeric: tabular-nums; margin-right: 10px; white-space: nowrap; }
+  .island button { height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: inherit; }
+  .island button:hover { background: rgba(255, 255, 255, .12); }
+  .island .sep { width: 1px; height: 20px; background: rgba(255, 255, 255, .2); margin: 0 4px; }
+  .island [data-action="delete"] { color: #ffa8a8; }
+  @media (prefers-reduced-motion: reduce) { .island, .island.show { transform: translate(-50%, 0); } }
+</style>
+</head>
+<body>
+  <h1>Floating island</h1>
+  <p class="lead">Select rows: a pill with the bulk actions floats in at the bottom center. Shift-click selects a range,
+    Esc clears. The table never shifts to make room.</p>
+  <table>
+    <thead><tr><th style="width:44px"><input type="checkbox" id="all" aria-label="Select all"></th><th>Item</th><th>Supplier</th><th class="num">Qty</th></tr></thead>
+    <tbody id="body"></tbody>
+  </table>
+  <div class="island" data-island role="toolbar" aria-label="Bulk actions" aria-hidden="true">
+    <span class="count" aria-live="polite"></span>
+    <button data-action="done">Mark done</button><button data-action="duplicate">Duplicate</button>
+    <button data-action="delete">Delete</button><span class="sep"></span>
+    <button data-action="clear" aria-label="Clear selection">✕</button>
+  </div>
+
+<script>
+// === CONSTANTS ===
+const ISLAND_IN_MS = 240;    // island floats in (ease-out)
+const ISLAND_OUT_MS = 160;   // island leaves faster (ease-in)
+
+// === PATTERN CORE ===
+/**
+ * Selection model with shift-range. `toggle(id, { shift })` flips one id, or with shift sets
+ * the whole range from the last anchor to the same state as the anchor. Emits on change.
+ */
+function createSelection(ids, onChange) {
+  const sel = new Set(); let anchor = null;
+  const emit = () => onChange(new Set(sel));
+  return {
+    toggle(id, { shift = false } = {}) {
+      if (shift && anchor != null) {
+        const a = ids.indexOf(anchor), b = ids.indexOf(id), on = sel.has(anchor);
+        ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => (on ? sel.add(x) : sel.delete(x)));
+      } else { sel.has(id) ? sel.delete(id) : sel.add(id); anchor = id; }
+      emit();
+    },
+    setAll(on) { ids.forEach((x) => (on ? sel.add(x) : sel.delete(x))); emit(); },
+    clear() { sel.clear(); anchor = null; emit(); },
+    setIds(next) { ids = next; [...sel].forEach((x) => ids.includes(x) || sel.delete(x)); emit(); },
+    has: (id) => sel.has(id), size: () => sel.size, values: () => [...sel],
+  };
+}
+
+/** Island visibility follows the selection count; inert while hidden so Tab skips it. */
+function syncIsland(island, count, label = (n) => `${n} selected`) {
+  const show = count > 0;
+  island.classList.toggle('show', show);
+  island.setAttribute('aria-hidden', String(!show));
+  island.inert = !show;
+  if (show) island.querySelector('.count').textContent = label(count); // keep last label while leaving
+}
+
+// === DEMO ===
+document.documentElement.style.setProperty('--d-in', `${ISLAND_IN_MS}ms`);
+document.documentElement.style.setProperty('--d-out', `${ISLAND_OUT_MS}ms`);
+let data = [['Oat milk', 'North Dairy', 6], ['Espresso beans', 'Hill Roasters', 2], ['Paper cups', 'Pack & Co', 500],
+  ['Croissants', 'Corner Bakery', 24], ['Lemons', 'Green Market', 12], ['Napkins', 'Pack & Co', 1000]]
+  .map(([name, supplier, qty], i) => ({ id: String(i + 1), name, supplier, qty, done: false }));
+let nextId = data.length + 1;
+const body = document.getElementById('body'), island = document.querySelector('[data-island]'), all = document.getElementById('all');
+
+const selection = createSelection(data.map((d) => d.id), (sel) => {
+  body.querySelectorAll('tr').forEach((tr) => { const on = sel.has(tr.dataset.row); tr.dataset.selected = String(on); tr.querySelector('input').checked = on; });
+  all.checked = sel.size > 0 && sel.size === data.length; all.indeterminate = sel.size > 0 && sel.size < data.length;
+  syncIsland(island, sel.size);
+});
+function render() {
+  body.innerHTML = data.map((d) => `<tr data-row="${d.id}" data-done="${d.done}" data-selected="${selection.has(d.id)}">
+    <td><input type="checkbox" aria-label="Select ${d.name}" ${selection.has(d.id) ? 'checked' : ''}></td>
+    <td>${d.name}</td><td>${d.supplier}</td><td class="num">${d.qty}</td></tr>`).join('');
+}
+body.addEventListener('click', (e) => {
+  const cb = e.target.closest('input[type=checkbox]'); if (!cb) return;
+  selection.toggle(cb.closest('tr').dataset.row, { shift: e.shiftKey });
+});
+all.addEventListener('change', () => selection.setAll(all.checked));
+island.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-action]')?.dataset.action; if (!a) return;
+  const ids = selection.values();
+  if (a === 'done') data.forEach((d) => { if (ids.includes(d.id)) d.done = true; });
+  if (a === 'duplicate') data = data.flatMap((d) => (ids.includes(d.id) ? [d, { ...d, id: String(nextId++) }] : [d]));
+  if (a === 'delete') data = data.filter((d) => !ids.includes(d.id));
+  selection.setIds(data.map((d) => d.id)); selection.clear(); render();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selection.size()) selection.clear(); });
+render(); syncIsland(island, 0);
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+# undo-toast
+
+Three feedback patterns that work as one loop: **undo toast**, **inline confirm** and
+**change highlight**.
+
+## What
+
+- **Undo toast:** every action ends in a toast that says what happened. Reversible actions
+  carry an Undo button, and Ctrl/Cmd+Z does the same.
+- **Inline confirm:** a destructive button turns into its own confirmation ("Confirm", red) on
+  the first click. A second click runs the action; doing nothing for a moment disarms it. No
+  modal.
+- **Change highlight:** whatever an action changed (and whatever an undo restored) flashes
+  briefly, so you see what moved.
+
+## Why
+
+Modal "Are you sure?" dialogs get clicked through by habit and still don't let you take an
+action back. Undo is the real safety net. Inline confirm keeps the one extra step that destructive
+actions deserve, right where the pointer already is. The highlight answers "what did that just
+do?" without reading.
+
+## Constants
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `TOAST_MS` | 5000 ms | toast stays this long (paused while hovered or focused) |
+| `CONFIRM_MS` | 3000 ms | inline confirm reverts to its normal state after this long |
+| `HIGHLIGHT_MS` | 1200 ms | changed rows flash this long, then fade |
+| `MAX_TOASTS` | 3 | older toasts are dropped beyond this |
+
+Toast motion follows asymmetric timing: in 240 ms ease-out, out 160 ms ease-in.
+
+## Behavior
+
+1. `perform({ label, apply, revert, changed })` runs `apply`, flashes `changed()`, shows a toast
+   with `label` + Undo, and pushes the entry on the undo stack.
+2. Undo (button or Ctrl/Cmd+Z) reverts the newest entry still on screen, flashes what it
+   restored, and hides its toast. Once a toast is gone, its action can't be undone from there.
+3. The toast timer pauses while the toast is hovered or has focus, and resumes on leave.
+4. Inline confirm: first activation arms the button (label and color change). Second activation
+   within `CONFIRM_MS` confirms. Timeout, blur or Esc disarm it. The confirmed delete then goes
+   through `perform`, so it gets a toast with Undo too.
+5. Highlight: add `.changed` (instant background), remove it after `HIGHLIGHT_MS`; the CSS
+   transition fades it back.
+
+## Keyboard & touch
+
+- Ctrl/Cmd+Z undoes the latest action unless focus is in a text field (there it's text undo).
+- The toast region is `role="status"`, `aria-live="polite"`: screen readers hear the label.
+- Tab reaches the Undo button; focusing it pauses the timer.
+- Inline confirm works with Enter/Space twice; Esc disarms.
+
+## Pitfalls
+
+- Undo that refetches or rebuilds the list instead of reverting the exact change: the row
+  jumps, or another user's edit is lost. Keep a precise `revert`.
+- Restoring a deleted row at the end of the list: put it back where it was (remember its next
+  sibling or index).
+- A toast that hides while the user is reaching for Undo: pause on hover and focus.
+- Inline confirm that stays armed forever: one stray click later deletes. Always disarm.
+- Ctrl+Z hijacked inside inputs.
+- Highlighting with an animation that loops or a color that reads as an error.
+
+## Porting notes
+
+- **React:** a `useUndo()` context holding the stack and exposing `perform`. Toasts in a portal.
+  Libraries like Sonner handle the toast UI; keep this file's undo stack and timings.
+- Server actions: apply optimistically, call the server, and let `revert` also cancel or
+  compensate if the call fails (show an error toast in that case).
+- Bulk actions (see `floating-island`) pass all changed rows to `changed()`.
+
+## Origin
+
+Own pattern: the user's house rules (ui-taste `feedback.md`), seen in their validation
+prototypes, re-implemented here.

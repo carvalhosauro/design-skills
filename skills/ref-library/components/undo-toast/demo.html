@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<!--
+  ref-library · undo-toast
+  Every action ends in a toast; reversible ones carry Undo (and Ctrl/Cmd+Z). Destructive
+  actions use an inline confirm first. Whatever an action (or its undo) changed flashes briefly.
+  Origin: the user's own house rules (ui-taste feedback.md), re-implemented in plain JS.
+  The reusable logic is in the PATTERN CORE script section.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>undo-toast · inline confirm · change highlight</title>
+<style>
+  :root { --bg: #f6f6f4; --surface: #fff; --line: #e2e0da; --text: #1d1d1b; --muted: #6b6a64;
+          --accent: #3b5bdb; --danger: #c92a2a; --flash: #fff3bf;
+          --d-in: 240ms; --d-out: 160ms; --e-out: cubic-bezier(.2, .8, .2, 1); --e-in: cubic-bezier(.4, 0, 1, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 48px; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; max-width: 620px; }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .list { max-width: 640px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line);
+         transition: background-color 600ms ease; }
+  .row:first-child { border-top: 0; }
+  .row.changed { background: var(--flash); transition: none; }
+  .row .name { flex: 1; }
+  .row[data-done="true"] .name { color: var(--muted); text-decoration: line-through; }
+  .row .qty { color: var(--muted); font-variant-numeric: tabular-nums; width: 72px; text-align: right; }
+  .act { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .act:hover { background: #f1f3f5; }
+  /* inline confirm: the control becomes its own confirmation */
+  .act[data-action="delete"] { color: var(--danger); min-width: 74px; transition: background-color 150ms, color 150ms; }
+  .act[data-action="delete"].confirming { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+  .toasts { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; display: flex; flex-direction: column; gap: 8px; align-items: center; z-index: 50; }
+  .toast { display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 16px; min-width: 280px;
+           background: #1d1d1b; color: #f8f9fa; border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .25);
+           opacity: 0; transform: translateY(12px) scale(.98); transition: opacity var(--d-out) var(--e-in), transform var(--d-out) var(--e-in); }
+  .toast.show { opacity: 1; transform: none; transition: opacity var(--d-in) var(--e-out), transform var(--d-in) var(--e-out); }
+  .toast span { flex: 1; }
+  .toast button { height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .12); color: #fff; font-weight: 600; }
+  .toast button:hover { background: rgba(255, 255, 255, .2); }
+  .toast kbd { font: 11px ui-monospace, monospace; opacity: .6; margin-left: 6px; }
+  @media (prefers-reduced-motion: reduce) { .toast, .toast.show { transform: none; } }
+</style>
+</head>
+<body>
+  <h1>Undo toast</h1>
+  <p class="lead">Mark items done or delete them. Every action confirms itself in a toast; undo is one click
+    or <kbd>Ctrl</kbd>+<kbd>Z</kbd> away. Delete asks inline first. Changed rows flash so you see what moved.</p>
+  <div class="list" id="list"></div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+// === CONSTANTS ===
+const TOAST_MS = 5000;       // toast stays this long (paused while hovered or focused)
+const CONFIRM_MS = 3000;     // inline confirm reverts to its normal state after this long
+const HIGHLIGHT_MS = 1200;   // changed rows flash this long, then fade
+const MAX_TOASTS = 3;        // older toasts are dropped beyond this
+
+// === PATTERN CORE ===
+/**
+ * Undo stack + toasts. `perform({ label, apply, revert, changed })` runs `apply`, shows a toast
+ * and keeps `revert` until the toast is gone. `changed()` returns the elements to flash.
+ * view: { showToast(text, onUndo) → { el, hide() }, highlight(elements) }.
+ */
+function createUndoToasts(view) {
+  const stack = []; // newest last: { revert, changed, toast }
+
+  function perform({ label, apply, revert, changed = () => [] }) {
+    apply();
+    view.highlight(changed());
+    const entry = { revert, changed };
+    entry.toast = view.showToast(label, () => undo(entry), () => drop(entry));
+    stack.push(entry);
+    while (stack.length > MAX_TOASTS) { const old = stack.shift(); old.toast.hide(); }
+  }
+  function drop(entry) { const i = stack.indexOf(entry); if (i >= 0) stack.splice(i, 1); }
+  function undo(entry = stack[stack.length - 1]) {
+    if (!entry || !stack.includes(entry)) return false;
+    drop(entry);
+    entry.revert();
+    view.highlight(entry.changed());
+    entry.toast.hide();
+    return true;
+  }
+  return { perform, undo };
+}
+
+/** Toast lifetime: hides after TOAST_MS, paused while hovered or focused. */
+function toastTimer(el, onExpire) {
+  let left = TOAST_MS, start = 0, t = 0;
+  const run = () => { start = performance.now(); t = setTimeout(onExpire, left); };
+  const pause = () => { clearTimeout(t); left -= performance.now() - start; };
+  el.addEventListener('pointerenter', pause); el.addEventListener('pointerleave', run);
+  el.addEventListener('focusin', pause); el.addEventListener('focusout', run);
+  run();
+  return () => clearTimeout(t);
+}
+
+/**
+ * Inline confirm: first activation arms the button (label + style change), the second within
+ * CONFIRM_MS runs `onConfirm`. Leaving it alone, blurring it or Esc disarms it.
+ */
+function inlineConfirm(btn, { armedLabel = 'Confirm?', onConfirm }) {
+  const rest = btn.textContent; let t = 0;
+  const disarm = () => { clearTimeout(t); btn.classList.remove('confirming'); btn.textContent = rest; };
+  btn.addEventListener('click', () => {
+    if (btn.classList.contains('confirming')) { disarm(); onConfirm(); return; }
+    btn.classList.add('confirming'); btn.textContent = armedLabel;
+    t = setTimeout(disarm, CONFIRM_MS);
+  });
+  btn.addEventListener('blur', disarm);
+  btn.addEventListener('keydown', (e) => { if (e.key === 'Escape') disarm(); });
+}
+
+/** Change highlight: flash, then let the CSS transition fade it back. */
+function flash(elements) {
+  elements.forEach((el) => {
+    el.classList.remove('changed'); void el.offsetWidth; el.classList.add('changed');
+    clearTimeout(el._flashT); el._flashT = setTimeout(() => el.classList.remove('changed'), HIGHLIGHT_MS);
+  });
+}
+
+// === DEMO ===
+const ITEMS = [['Oat milk', 6], ['Espresso beans', 2], ['Paper cups', 500], ['Croissants', 24], ['Lemons', 12]];
+const UNDO_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
+const list = document.getElementById('list'), toasts = document.getElementById('toasts');
+const rows = ITEMS.map(([name, qty], i) => {
+  const row = document.createElement('div');
+  row.className = 'row'; row.dataset.row = String(i + 1); row.dataset.done = 'false';
+  row.innerHTML = `<span class="name">${name}</span><span class="qty">${qty} un</span>
+    <button class="act" data-action="done">Done</button><button class="act" data-action="delete">Delete</button>`;
+  return row;
+});
+rows.forEach((r) => list.append(r));
+
+const undo = createUndoToasts({
+  showToast(text, onUndo, onGone) {
+    const el = document.createElement('div');
+    el.className = 'toast'; el.dataset.toast = '';
+    el.innerHTML = `<span>${text}</span><button data-undo>Undo<kbd>${UNDO_KEY}</kbd></button>`;
+    toasts.append(el); requestAnimationFrame(() => el.classList.add('show'));
+    let gone = false;
+    const hide = () => { if (gone) return; gone = true; stop(); onGone(); el.classList.remove('show');
+      el.addEventListener('transitionend', () => el.remove(), { once: true }); setTimeout(() => el.remove(), 400); };
+    const stop = toastTimer(el, hide);
+    el.querySelector('[data-undo]').addEventListener('click', onUndo);
+    return { el, hide };
+  },
+  highlight: flash,
+});
+
+rows.forEach((row) => {
+  const name = row.querySelector('.name').textContent;
+  row.querySelector('[data-action="done"]').addEventListener('click', () => {
+    const was = row.dataset.done;
+    const next = was === 'true' ? 'false' : 'true';
+    undo.perform({ label: next === 'true' ? `“${name}” marked done` : `“${name}” reopened`,
+      apply: () => { row.dataset.done = next; }, revert: () => { row.dataset.done = was; }, changed: () => [row] });
+  });
+  inlineConfirm(row.querySelector('[data-action="delete"]'), { armedLabel: 'Confirm', onConfirm: () => {
+    const next = row.nextElementSibling;
+    undo.perform({ label: `“${name}” deleted`,
+      apply: () => row.remove(), revert: () => list.insertBefore(row, next && next.isConnected ? next : null),
+      changed: () => (row.isConnected ? [row] : []) });
+  } });
+});
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.target.matches('input, textarea')) {
+    if (undo.undo()) e.preventDefault();
+  }
+});
+</script>
+</body>
+</html>

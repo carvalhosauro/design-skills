@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<!--
+  ref-library · sibling-switcher
+  A chevron next to a detail page's title opens a searchable list of its siblings (other
+  orders, other projects), current one marked, so you switch without going back to the list.
+  [ and ] step to the previous / next sibling. Origin: the user's own house rules (ui-taste
+  affordance.md; GitHub-style switcher), re-implemented in plain JS. Reusable logic: PATTERN CORE.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sibling-switcher</title>
+<style>
+  :root { --bg: #f6f6f4; --surface: #fff; --line: #e2e0da; --text: #1d1d1b; --muted: #6b6a64; --accent: #3b5bdb; --accent-soft: #e8edfd;
+          --d-in: 200ms; --d-out: 140ms; --e-out: cubic-bezier(.2, .8, .2, 1); --e-in: cubic-bezier(.4, 0, 1, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 48px; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .crumb { color: var(--muted); margin-bottom: 6px; }
+  .head { position: relative; display: flex; align-items: center; gap: 6px; }
+  h1 { font-size: 24px; margin: 0; font-variant-numeric: tabular-nums; }
+  .switcher { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); display: grid; place-items: center; }
+  .switcher:hover, .switcher[aria-expanded="true"] { background: rgba(0, 0, 0, .06); color: var(--text); }
+  .switcher svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .keys { margin-left: 12px; color: var(--muted); font-size: 12px; }
+  kbd { font: 11px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+  .body { margin-top: 20px; max-width: 620px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .body dl { display: grid; grid-template-columns: 140px 1fr; gap: 8px 16px; margin: 0; }
+  .body dt { color: var(--muted); } .body dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+  .siblings { position: absolute; top: calc(100% + 6px); left: 0; width: 320px; background: var(--surface); border: 1px solid var(--line);
+              border-radius: 12px; padding: 6px; box-shadow: 0 12px 32px rgba(0, 0, 0, .14); z-index: 20;
+              transform-origin: 0 0; opacity: 0; transform: scale(.96); visibility: hidden;
+              transition: opacity var(--d-out) var(--e-in), transform var(--d-out) var(--e-in), visibility 0s linear var(--d-out); }
+  .siblings.show { opacity: 1; transform: none; visibility: visible; transition: opacity var(--d-in) var(--e-out), transform var(--d-in) var(--e-out), visibility 0s; }
+  .siblings input { width: 100%; height: 34px; border: 0; border-bottom: 1px solid var(--line); padding: 0 8px; font: inherit; outline: none; margin-bottom: 4px; }
+  .list { max-height: 260px; overflow-y: auto; overflow-x: hidden; }
+  [role="option"] { display: flex; justify-content: space-between; gap: 12px; height: 38px; align-items: center; padding: 0 8px; border-radius: 7px; cursor: pointer; }
+  [role="option"][aria-selected="true"] { background: var(--accent-soft); }
+  [role="option"][aria-current="true"] b::after { content: " · current"; color: var(--muted); font-weight: 400; }
+  [role="option"] b { font-weight: 500; font-variant-numeric: tabular-nums; }
+  [role="option"] span { color: var(--muted); font-size: 12px; }
+  .empty { padding: 8px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .siblings, .siblings.show { transform: none; } }
+</style>
+</head>
+<body>
+  <div class="crumb">Orders /</div>
+  <div class="head">
+    <h1 data-title></h1>
+    <button class="switcher" data-switcher aria-haspopup="listbox" aria-expanded="false" aria-label="Switch order">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+    <span class="keys"><kbd>[</kbd> <kbd>]</kbd> previous / next</span>
+    <div class="siblings" data-siblings role="dialog" aria-label="Orders">
+      <input type="text" placeholder="Find an order…" aria-label="Find an order">
+      <div class="list" role="listbox"></div>
+    </div>
+  </div>
+  <div class="body"><dl id="detail"></dl></div>
+
+<script>
+// === CONSTANTS ===
+const OPEN_MS = 200;        // list grows from the chevron (ease-out)
+const CLOSE_MS = 140;       // and closes faster (ease-in)
+
+// === PATTERN CORE ===
+/**
+ * Sibling navigation for a detail page. `items` is the ordered sibling list, `currentId` the
+ * page shown. filter(query) → matching items; step(±1) → neighbour (wraps); go(id) switches.
+ */
+function createSiblings(items, currentId, onGo) {
+  let current = currentId;
+  const index = () => items.findIndex((it) => it.id === current);
+  return {
+    get current() { return current; },
+    filter(q) { q = q.trim().toLowerCase(); return q ? items.filter((it) => `${it.title} ${it.sub}`.toLowerCase().includes(q)) : items; },
+    step(d) { const i = (index() + d + items.length) % items.length; this.go(items[i].id); },
+    go(id) { if (id === current) return; current = id; onGo(items.find((it) => it.id === id)); },
+  };
+}
+
+// === DEMO ===
+document.documentElement.style.setProperty('--d-in', `${OPEN_MS}ms`);
+document.documentElement.style.setProperty('--d-out', `${CLOSE_MS}ms`);
+const ORDERS = [
+  { id: '1040', title: 'Order #1040', sub: 'Table 4 · paid', total: '38.50' }, { id: '1041', title: 'Order #1041', sub: 'Takeaway · open', total: '12.00' },
+  { id: '1042', title: 'Order #1042', sub: 'Table 9 · open', total: '64.20' }, { id: '1043', title: 'Order #1043', sub: 'Delivery · on the way', total: '27.90' },
+  { id: '1044', title: 'Order #1044', sub: 'Table 2 · paid', total: '19.00' }, { id: '1045', title: 'Order #1045', sub: 'Takeaway · ready', total: '8.40' },
+];
+const title = document.querySelector('[data-title]'), btn = document.querySelector('[data-switcher]');
+const panel = document.querySelector('[data-siblings]'), input = panel.querySelector('input'), list = panel.querySelector('.list');
+let shown = [], active = 0;
+
+function renderPage(o) {
+  title.textContent = o.title; document.title = `${o.title} · sibling-switcher`;
+  document.getElementById('detail').innerHTML = `<dt>Status</dt><dd>${o.sub}</dd><dt>Total</dt><dd>${o.total}</dd>`;
+}
+const nav = createSiblings(ORDERS, '1042', renderPage);
+renderPage(ORDERS.find((o) => o.id === nav.current));
+
+function renderList() {
+  shown = nav.filter(input.value); active = Math.min(Math.max(active, 0), shown.length - 1);
+  list.innerHTML = shown.length ? shown.map((o, i) => `<div role="option" id="sib${i}" aria-selected="${i === active}" aria-current="${o.id === nav.current}">
+    <b>${o.title}</b><span>${o.sub}</span></div>`).join('') : '<div class="empty">No orders</div>';
+  input.setAttribute('aria-activedescendant', active >= 0 ? `sib${active}` : '');
+  list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+function open() { input.value = ''; active = ORDERS.findIndex((o) => o.id === nav.current); renderList();
+  panel.classList.add('show'); btn.setAttribute('aria-expanded', 'true'); input.focus(); }
+function close(focus = true) { panel.classList.remove('show'); btn.setAttribute('aria-expanded', 'false'); if (focus) btn.focus(); }
+const isOpen = () => panel.classList.contains('show');
+
+btn.addEventListener('click', () => (isOpen() ? close() : open()));
+input.addEventListener('input', () => { active = 0; renderList(); });
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; renderList(); }
+  if (e.key === 'Enter' && shown[active]) { e.preventDefault(); nav.go(shown[active].id); close(); }
+  if (e.key === 'Escape') { e.preventDefault(); close(); }
+});
+list.addEventListener('click', (e) => { const o = e.target.closest('[role="option"]'); if (o) { nav.go(shown[+o.id.slice(3)].id); close(); } });
+document.addEventListener('pointerdown', (e) => { if (isOpen() && !e.target.closest('[data-siblings], [data-switcher]')) close(false); });
+document.addEventListener('keydown', (e) => {
+  if (isOpen() || e.target.matches('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '[') nav.step(-1);
+  if (e.key === ']') nav.step(1);
+});
+</script>
+</body>
+</html>
