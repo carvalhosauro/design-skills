@@ -1,0 +1,50 @@
+# design-skills
+
+> **These are Gustavo Carvalho's personal design skills**, built from the corrections I keep
+> making when agents design screens for me. They are published for reference. Treat them as
+> examples and ask your own LLM to adapt them to your taste instead of reusing them verbatim.
+
+Agent skills for UI/UX work, plus (soon) a reference library of components and motion I like, so
+an agent can be told "use component X as reference for Y". Layout modeled on
+[emilkowalski/skills](https://github.com/emilkowalski/skills).
+
+## Skills
+
+| Skill | What it does |
+|---|---|
+| [ui-taste](skills/ui-taste/SKILL.md) | Applies my UI/UX house rules while designing screens: spatial motion, undo feedback, overlays, density, affordance, consistency, completeness. |
+
+## Install
+
+### Claude Code (plugin)
+
+```
+/plugin marketplace add ~/repo/me/design-skills
+/plugin install design-skills@carvalhosauro
+```
+
+Use the GitHub path instead of the local one once the repo is published. Plugin skills are
+namespaced: `/design-skills:<skill>`. Claude also picks them up on its own when a request matches.
+
+### claude.ai
+
+```bash
+scripts/package-skill.sh skills/ui-taste   # → dist/ui-taste.zip
+```
+
+Upload the zip in Customize → Skills (labels vary by plan; "Create and edit files" must be on).
+The skill is markdown only, so it works the same there as locally.
+
+## Roadmap
+
+1. `ui-taste` — house rules applied while an agent designs a screen.
+2. Reference library (`components/`) — working code, a local demo, and notes (why, timing,
+   pitfalls, credit) for components I like, with an index so agents can find them by name.
+3. `collect-ref` — capture a third-party pattern from a link, screenshot or video and
+   re-implement it from scratch into the library, with credit.
+
+## Tests
+
+```bash
+for t in tests/*.test.sh; do bash "$t" || exit 1; done
+```

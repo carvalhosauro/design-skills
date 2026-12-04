@@ -1,0 +1,14 @@
+{
+  "name": "carvalhosauro",
+  "description": "Gustavo Carvalho's design skills.",
+  "owner": {
+    "name": "Gustavo Carvalho"
+  },
+  "plugins": [
+    {
+      "name": "design-skills",
+      "source": "./",
+      "description": "UI/UX design skills and a reference library of components: house rules for motion, feedback, overlays, density, affordance, consistency, and completeness."
+    }
+  ]
+}

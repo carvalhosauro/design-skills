@@ -2,6 +2,7 @@
 
 Extracted 2026-12-04 from ~55 review comments the user left on two redesign canvases:
 **App M** (customer-service / messaging SaaS) and **App F** (food-service management SaaS).
+Section 12 adds **App W** (a web browser), commented later the same day.
 Anonymized for this public repo. `(Nx)` = how often the pattern came up. Quotes are translated
 paraphrases of the user's words.
 
@@ -85,3 +86,17 @@ paraphrases of the user's words.
 - Image upload: crop/zoom preview; allow more than one image.
 - "Does message consent even exist on this channel?"
 - Named CRM vs anonymous loyalty at the counter (open question).
+
+## 12. Hover menus, keyboard and lists — App W (8 comments)
+- Folders in a sidebar should open based on pointer speed and dwell time, not on any hover
+  (→ *hover intent*); a list to the side was preferred over expanding inside the rail.
+- In compact mode, moving from the folder to its list must not switch to other folders on the
+  way: "it should be based on that triangle algorithm from Linear" (→ *safe triangle*).
+- With the sidebar expanded, the folder expands vertically in place instead.
+- Profile switcher: just a name with an up-chevron; opens an upward list with search focused,
+  quick-create that opens the existing flow, each profile marked by its color.
+- Arrow keys couldn't reach "Create profile" or "Private window" in that list.
+- "Remove this horizontal scroll."
+- Folders come before loose tabs, but "New tab" is always first so it never ends up at the
+  bottom of N tabs.
+- "How do I add and remove pages here?"
