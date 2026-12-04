@@ -12,6 +12,9 @@ rules decide behavior and judgment.
 
 Answer in the user's language; keep UI copy in the product's language.
 
+When the user names a pattern ("safe triangle", "undo toast", "grow from trigger"…), look it up in
+[patterns.md](references/patterns.md) and build it as described there, without asking what it means.
+
 ## Procedure
 
 **Small change** (one component, a copy tweak, a spacing fix): skip step 1, apply the core rules
@@ -56,10 +59,15 @@ Overlays
    when there is no room below, and always upward from a bottom bar. → overlays.md
 8. Pickers for things that may not exist yet (tag, ingredient, component) offer inline
    quick-create. → overlays.md
+18. Hover-opened menus and flyouts use **hover intent** (speed + dwell, click pins), **warm
+    switch** between siblings, and a **safe triangle** toward the open submenu. → patterns.md
+19. Every list, menu and picker works from the keyboard: arrow keys reach every row, including
+    action rows ("Create…", "New window"); Enter selects, Esc closes, search is focused on open.
+    → overlays.md
 
 Density
 9. No dead space: containers sized to their content, no unexplained gaps, no two blocks showing
-   the same data. → density.md
+   the same data, no horizontal scroll inside menus or panels. → density.md
 10. Secondary explanations (legends, "calculated by…", status meanings) live in hover or
     expand, not as permanent captions. → density.md
 
@@ -92,6 +100,8 @@ Before you hand over, answer each with yes, or fix it:
 - [ ] Destructive actions confirmed inline, undoable, and readable?
 - [ ] Every popover floats, and flips up near the bottom edge?
 - [ ] Pickers allow quick-create where the item may not exist?
+- [ ] Hover menus: hover intent, warm switch, safe triangle; click pins?
+- [ ] Arrow keys reach every row of every list/menu, action rows included?
 - [ ] No dead space, no duplicated data, no permanent captions that could be hover?
 - [ ] Every editable thing looks editable before hover?
 - [ ] Shortcut, right-click menu, and quick list actions where they fit?

@@ -41,3 +41,13 @@ A tab or section that only links to another screen doesn't belong in this screen
 
 Long, growing lists inside a page (activity timeline, history) get their own scroll area with
 infinite loading, so the rest of the page stays put.
+
+## No horizontal scroll in menus and panels
+
+Menus, popovers and side panels never scroll sideways. Truncate with an ellipsis (full text on
+hover) or let the panel size to its content.
+
+## Pin the entry point first
+
+In a growing list (tabs, items), the "New …" entry stays first or pinned, so it never ends up at
+the bottom of N items. Groups (folders) come right after it, before loose items.
