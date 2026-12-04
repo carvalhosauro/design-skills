@@ -37,9 +37,20 @@ for f in "${skills[@]}"; do
   [ -z "$missing" ] && pass "$dname: links resolve" || fail "$dname: missing linked files:$missing"
 done
 
-# portability: skills are markdown only
-exec_files=$(find skills -type f \( -perm -u+x -o -name '*.sh' -o -name '*.js' -o -name '*.cjs' -o -name '*.py' \) 2>/dev/null)
-[ -z "$exec_files" ] && pass "skills are markdown only" || fail "executable/script files in skills/: $exec_files"
+# portability allow-list: .md anywhere; .html and images only under skills/*/components/;
+# nothing else, and no executable bit
+bad=$(find skills -type f 2>/dev/null | while IFS= read -r f; do
+  if [ -x "$f" ]; then echo "$f"; continue; fi
+  case "$f" in
+    *.md) ;;
+    skills/*/components/*.html|skills/*/components/*.png|skills/*/components/*.jpg| \
+    skills/*/components/*.jpeg|skills/*/components/*.webp|skills/*/components/*.gif| \
+    skills/*/components/*.svg) ;;
+    *) echo "$f" ;;
+  esac
+done)
+[ -z "$bad" ] && pass "skills are markdown only (+ html/images under components/)" \
+  || fail "skills are markdown only (+ html/images under components/): $(echo $bad)"
 
 # ui-taste: the self-check covers every state rule 16 requires
 if [ -f skills/ui-taste/SKILL.md ]; then

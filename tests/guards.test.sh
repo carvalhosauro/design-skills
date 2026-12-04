@@ -42,4 +42,18 @@ fixture "$TMP/long"
 printf -- '---\nname: demo\ndescription: %s\n---\nSee [a](references/a.md).\n' "$(printf 'x%.0s' {1..1025})" > "$TMP/long/skills/demo/SKILL.md"
 expect long_description_fails "$TMP/long" 1 "1024"
 
+# portability allow-list
+fixture "$TMP/htmlout";   echo '<p>x</p>' > "$TMP/htmlout/skills/demo/x.html"; git -C "$TMP/htmlout" add skills
+expect html_outside_components_fails "$TMP/htmlout" 1 "markdown"
+
+fixture "$TMP/jsfile";    mkdir -p "$TMP/jsfile/skills/demo/components/a"; echo 'x' > "$TMP/jsfile/skills/demo/components/a/x.js"
+expect js_file_fails "$TMP/jsfile" 1 "markdown"
+
+fixture "$TMP/txtfile";   echo 'x' > "$TMP/txtfile/skills/demo/notes.txt"
+expect unknown_extension_fails "$TMP/txtfile" 1 "markdown"
+
+fixture "$TMP/htmlin";    mkdir -p "$TMP/htmlin/skills/demo/components/a"
+echo '<p>x</p>' > "$TMP/htmlin/skills/demo/components/a/demo.html"; printf 'png' > "$TMP/htmlin/skills/demo/components/a/a.png"
+expect html_in_components_passes "$TMP/htmlin" 0
+
 [ "$fails" -eq 0 ] || { echo "$fails test(s) failed"; exit 1; }
