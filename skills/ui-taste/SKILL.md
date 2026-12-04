@@ -96,5 +96,6 @@ Before you hand over, answer each with yes, or fix it:
 - [ ] Every editable thing looks editable before hover?
 - [ ] Shortcut, right-click menu, and quick list actions where they fit?
 - [ ] Concentric corners, tabular numbers, no wrapped values, DS components only?
-- [ ] For every entity: create, edit, delete, activate, empty, finished states reachable?
+- [ ] For every entity: create, edit, delete, activate reachable; empty, loading, error and
+      finished states designed?
 - [ ] Clicked through everything, and it all works?
