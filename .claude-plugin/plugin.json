@@ -1,0 +1,16 @@
+{
+  "name": "design-skills",
+  "description": "UI/UX design skills and a reference library of components: house rules for motion, feedback, overlays, density, affordance, consistency, and completeness.",
+  "author": {
+    "name": "Gustavo Carvalho"
+  },
+  "license": "MIT",
+  "keywords": [
+    "design",
+    "ui",
+    "ux",
+    "motion",
+    "design-engineering"
+  ],
+  "version": "0.1.0"
+}
