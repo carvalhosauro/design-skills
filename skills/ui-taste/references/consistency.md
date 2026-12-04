@@ -21,6 +21,16 @@ DS's smallest radius).
   image tile.
 - Do: card radius 16 px, padding 8 px → inner tile radius 8 px.
 
+## Squircle corners
+
+Prefer continuous (G2) corners on cards, sheets, avatars and buttons: `corner-shape: squircle`
+next to the DS `border-radius` (it keeps borders and shadows), with an SVG `clip-path` fallback
+where it isn't supported. Corner smoothing **~60%**. Apply it to nested surfaces too, with
+concentric radii. Working code: ref-library → squircle.
+
+- Why: plain border-radius arcs show a visible "break" where the straight edge meets the curve;
+  the user compares G1 and G2 corners side by side in their canvas.
+
 ## Numbers and money
 
 - `font-variant-numeric: tabular-nums` on every number that sits in a column or changes value.
