@@ -1,0 +1,41 @@
+---
+name: ref-library
+description: Working reference implementations of the user's named UI patterns, found by name. Use when the user says "use X as reference", "like the <pattern>", "do it like X", "componente X", or names a pattern such as safe triangle, menu aim, hover intent, warm switch or warm tooltips, and when building something an indexed pattern covers (hover menus, flyouts, submenus, tooltip groups). Each entry is a self-contained HTML demo with the tuned constants and notes on porting it to the project's stack and design system.
+---
+
+# Reference library
+
+Working code for patterns I care about, so you port proven behavior instead of re-inventing it
+from a description. Each entry is one self-contained `demo.html` (plain HTML/CSS/JS) plus a
+`NOTES.md`.
+
+## Procedure
+
+1. **Find the entry.** Look the name up in [INDEX.md](INDEX.md) (names and aliases, ignore case).
+   Not there → say so, list the closest entries, and use the pattern's description in the
+   `ui-taste` skill's `references/patterns.md` if it has one.
+2. **Read before writing.** Read the entry's `NOTES.md` first (what, why, constants, behavior,
+   pitfalls, porting notes), then the `=== CONSTANTS ===` and `=== PATTERN CORE ===` sections of
+   its `demo.html`. The `=== DEMO ===` section is scaffolding; skim it only for wiring.
+3. **Port the behavior, not the look.** Rebuild it in the target's stack (React, Vue, plain…)
+   and design system (tokens, components). Keep the constants' names and values, the state
+   transitions, and the edge cases from NOTES. Replace the demo's markup, colors and copy
+   entirely.
+4. **Keep the non-hover paths.** Click and Enter open and pin; Esc closes and returns focus.
+   In a prototype, keep the debug toggle (e.g. `showSafeArea`) so the user can tune by eye.
+5. **Say what you used.** In the hand-over, name the pattern and the entry
+   ("hover intent + safe triangle, from ref-library → sidebar-flyout") and list any constant you
+   changed and why.
+
+## Adding an entry
+
+- `components/<name>/demo.html`: self-contained, opens by double-click, no network. Script
+  sections in this order, marked exactly: `// === CONSTANTS ===` (every threshold as a named
+  constant), `// === PATTERN CORE ===` (the logic, commented, no demo markup),
+  `// === DEMO ===` (markup, toggles, fake data). Neutral content: no product names or brand
+  colors.
+- `components/<name>/NOTES.md`: What · Why · Constants (table; first column is the backticked
+  constant name) · Behavior · Keyboard & touch · Pitfalls · Porting notes · Origin (own, or
+  "inspired by <site>", re-implemented from observation, no copied source or brand assets).
+- Add a row to INDEX.md. If `ui-taste`'s `patterns.md` names the pattern, put the entry in its
+  Example column.
