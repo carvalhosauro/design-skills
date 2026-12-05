@@ -26,12 +26,16 @@ does the same next to the title.
 
 1. `createSiblings(items, currentId, onGo)`: `filter(query)` matches title and subtitle;
    `step(±1)` wraps around; `go(id)` switches and calls `onGo(item)`.
-2. Chevron click opens the panel under the title, growing from the chevron's corner; the
-   search input gets focus and the current item is the active option.
-3. Arrows move, Enter switches and closes, Esc closes and returns focus to the chevron, click
-   outside closes.
-4. `[` / `]` anywhere on the page (except in text fields, or with modifier keys) step to the
-   previous / next sibling.
+2. Chevron click opens the panel aligned under the chevron, growing from its centre
+   (`transform-origin`); the search input gets focus and the current item is the active option.
+3. Arrows move, Enter switches and closes, Esc closes and returns focus to the chevron, Tab or
+   a click outside close.
+
+4. `[` / `]` anywhere on the page (except in text fields, or with modifier keys, or while the
+   panel is open) step to the previous / next sibling.
+
+The list model (`createSiblings`) and the UI controller (`createSwitcher`: open/close,
+keyboard, outside click, focus return, the `[` `]` guard) are both in PATTERN CORE.
 
 ## Keyboard & touch
 

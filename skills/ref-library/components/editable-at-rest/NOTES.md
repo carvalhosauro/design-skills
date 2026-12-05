@@ -5,9 +5,9 @@ Values you can edit in place look editable before you hover them.
 ## What
 
 Each editable value sits in a soft container with a pencil icon, visible at rest. Hover makes
-the container stronger. Click, Enter or F2 turns it into an input with the text selected;
+the container stronger. Click, Enter, Space or F2 turns it into an input with the text selected;
 Enter, Tab or clicking away saves; Esc cancels. The saved value flashes once. Invalid input
-keeps the editor open with a red ring.
+keeps the editor open on Enter (red ring) and is discarded on blur.
 
 ## Why
 
@@ -25,15 +25,18 @@ the screen.
 
 1. `makeEditable(el, { parse, format, onSave })`. At rest, `el` shows `format(value)` and the
    pencil, and is focusable with `role="button"`.
-2. Activate (click / Enter / F2): replace the content with an input, `input.select()`.
-3. Commit (Enter / blur): `parse(text)` → `{ ok, value }`. Not ok → red ring, stay in the editor.
-   Ok and changed → save, `onSave(value)`, flash. Unchanged → just close.
-4. Cancel (Esc): restore the previous display, no save.
-5. After closing, focus returns to the value so keyboard users keep their place.
+2. Activate (click / Enter / Space / F2): replace the content with an input, `input.select()`.
+3. Commit with Enter: `parse(text)` → `{ ok, value }`. Not ok → red ring, stay in the editor.
+   Ok and changed → save, `onSave(value)`, flash; focus returns to the value.
+4. Commit on blur (Tab, clicking elsewhere): valid → save; invalid → discard with a short
+   "rejected" flash. Focus stays where the user sent it (Tab advances; no second editor left
+   open behind a stolen focus).
+5. Cancel (Esc): restore the previous display, no save, focus back on the value.
+6. The value is rendered with `textContent`; the input is labelled with the field's name.
 
 ## Keyboard & touch
 
-- Tab reaches each value; Enter or F2 edits; Enter saves; Esc cancels.
+- Tab reaches each value; Enter, Space or F2 edits; Enter saves; Esc cancels.
 - The accessible name reads "Price: 4.20, edit".
 - Touch: the container is the tap target (at least 34 px tall).
 
@@ -44,7 +47,10 @@ the screen.
 - Pencil only on hover: back to invisible affordances.
 - Layout shift between display and input: same height, padding and font in both states.
 - Parsing locale numbers: accept both `12.5` and `12,50` for money; format consistently.
-- Saving on blur when the value is invalid: keep the editor open instead of silently reverting.
+- Refocusing the value after a blur: Tab never advances and clicking another field leaves two
+  editors open. Refocus only after Enter/Esc.
+- Rendering the value with `innerHTML`: stored XSS as soon as values come from a server.
+- Integer parsing with `Number()`: accepts "", "0x10", "1e3". Validate the text.
 
 ## Porting notes
 

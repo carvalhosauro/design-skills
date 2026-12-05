@@ -41,8 +41,13 @@ picker that can't create forces a detour to a settings page in the middle of a t
 4. **Keyboard:** ArrowUp/Down wrap through all options, Create included; Home/End jump; Enter
    chooses; Esc closes and returns focus to the trigger. The input keeps focus and points at the
    active option with `aria-activedescendant`.
-5. **Close:** click outside closes without stealing focus back; choosing or Esc returns focus.
-   Remove `.show`; the CSS uses the shorter, ease-in transition on the way out.
+5. **Close:** click outside or Tab closes without stealing focus back; choosing or Esc returns
+   focus. Opening another trigger closes the first. Remove `.show`; the CSS uses the shorter,
+   ease-in transition on the way out.
+6. **Stay attached:** re-place after every re-render (typing changes the height, and a flipped
+   popover anchored by its top would drift away), on resize and on scroll.
+
+All of this lives in `createPicker` (PATTERN CORE); the DEMO only renders options and triggers.
 
 ## Keyboard & touch
 
@@ -58,7 +63,11 @@ The option list scrolls vertically only.
 - Horizontal scroll inside the list: truncate with ellipsis instead.
 - Flipping by checking only "fits below?": compare with the room above, or it flips into an even
   smaller space.
-- Re-placing on scroll/resize forgotten: the popover detaches from its trigger.
+- Re-placing only on open: filtering shrinks the list and a flipped popover detaches from its
+  trigger. Re-place on every render, resize and scroll.
+- Two triggers sharing one popover: close the first before opening the second, or both stay
+  `aria-expanded="true"`.
+- Rendering the typed query with `innerHTML` (the Create row): escape it.
 
 ## Porting notes
 

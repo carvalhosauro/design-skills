@@ -1,6 +1,6 @@
 ---
 name: ref-library
-description: Working reference implementations of the user's named UI patterns, found by name. Use when the user says "use X as reference", "like the <pattern>", "do it like X", "componente X", or names a pattern such as safe triangle, hover intent, warm switch, warm tooltips, squircle, undo toast, inline confirm, grow from trigger, flip, quick-create, floating island, editable at rest or sibling switcher, and when building something an indexed pattern covers (hover menus, flyouts, tooltips, rounded corners, toasts, pickers, bulk actions, inline editing, detail-page navigation). Each entry is a self-contained HTML demo with the tuned constants and notes on porting it to the project's stack and design system.
+description: Working reference implementations of the user's named UI patterns, found by name. Use when the user says "use X as reference", "like the <pattern>", "do it like X", "componente X", or names a pattern such as safe triangle (menu aim), hover intent, warm switch, warm tooltips, squircle, undo toast, inline confirm, grow from trigger, flip, quick-create, floating island, editable at rest or sibling switcher, and when building something an indexed pattern covers (hover menus, flyouts, submenus, tooltip groups, rounded corners, toasts, pickers, bulk actions, inline editing, detail-page navigation). Each entry is a self-contained HTML demo with the tuned constants and notes on porting it to the project's stack and design system.
 ---
 
 # Reference library

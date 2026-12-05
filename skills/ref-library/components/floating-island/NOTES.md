@@ -33,8 +33,9 @@ grid of cards or a calendar.
 3. `syncIsland(island, count)` shows the island when `count > 0`, updates the count (tabular
    numbers), and makes it `inert` while hidden so Tab skips it. While leaving it keeps the last
    label, so the text doesn't flash "0 selected" on the way out.
-4. An action applies to the selection, then the selection clears and the island leaves. Pair
-   reversible actions with `undo-toast`.
+4. An action applies to the selection, the table re-renders, then the selection clears and the
+   island leaves; if focus was in the island it moves to the table. Destructive bulk actions
+   need `undo-toast` (or an inline confirm): the demo's Delete is immediate only to stay short.
 5. Esc clears the selection.
 
 ## Keyboard & touch
@@ -42,7 +43,10 @@ grid of cards or a calendar.
 - Checkboxes are real inputs: Space toggles; Shift+click for ranges.
 - Esc clears. When the island is visible it's in the Tab order after the table; hidden, it's
   inert.
-- Touch: large hit areas on the checkboxes; the island sits above the bottom safe area.
+- The count is announced from a live region outside the island.
+- Touch: the island sits above the bottom safe area (`env(safe-area-inset-bottom)`) and fits
+  narrow screens (max-width, tighter buttons). Give checkboxes a larger hit area in production
+  (the demo's are 16 px).
 
 ## Pitfalls
 

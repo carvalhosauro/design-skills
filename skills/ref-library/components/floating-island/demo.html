@@ -28,13 +28,16 @@
   tr[data-done="true"] td:nth-child(2) { color: var(--muted); text-decoration: line-through; }
   input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
 
-  .island { position: fixed; left: 50%; bottom: 24px; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 16px;
+  .island { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); max-width: calc(100vw - 16px); display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 16px;
             background: #1d1d1b; color: #f8f9fa; border-radius: 999px; box-shadow: 0 12px 32px rgba(0, 0, 0, .25); z-index: 30;
             opacity: 0; transform: translate(-50%, 16px) scale(.98); visibility: hidden;
             transition: opacity var(--d-out) var(--e-in), transform var(--d-out) var(--e-in), visibility 0s linear var(--d-out); }
   .island.show { opacity: 1; transform: translate(-50%, 0); visibility: visible;
                  transition: opacity var(--d-in) var(--e-out), transform var(--d-in) var(--e-out), visibility 0s; }
-  .island .count { font-variant-numeric: tabular-nums; margin-right: 10px; white-space: nowrap; }
+  .island .count { font-variant-numeric: tabular-nums; margin-right: 10px; white-space: nowrap; min-width: 9ch; }
+  .island button { white-space: nowrap; }
+  @media (max-width: 480px) { .island { padding-left: 12px; gap: 0; } .island .count { margin-right: 4px; min-width: 0; } .island button { padding: 0 9px; } }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .island button { height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: inherit; }
   .island button:hover { background: rgba(255, 255, 255, .12); }
   .island .sep { width: 1px; height: 20px; background: rgba(255, 255, 255, .2); margin: 0 4px; }
@@ -50,8 +53,9 @@
     <thead><tr><th style="width:44px"><input type="checkbox" id="all" aria-label="Select all"></th><th>Item</th><th>Supplier</th><th class="num">Qty</th></tr></thead>
     <tbody id="body"></tbody>
   </table>
+  <div class="sr-only" id="announce" aria-live="polite"></div>
   <div class="island" data-island role="toolbar" aria-label="Bulk actions" aria-hidden="true">
-    <span class="count" aria-live="polite"></span>
+    <span class="count"></span>
     <button data-action="done">Mark done</button><button data-action="duplicate">Duplicate</button>
     <button data-action="delete">Delete</button><span class="sep"></span>
     <button data-action="clear" aria-label="Clear selection">✕</button>
@@ -80,18 +84,26 @@ function createSelection(ids, onChange) {
     },
     setAll(on) { ids.forEach((x) => (on ? sel.add(x) : sel.delete(x))); emit(); },
     clear() { sel.clear(); anchor = null; emit(); },
-    setIds(next) { ids = next; [...sel].forEach((x) => ids.includes(x) || sel.delete(x)); emit(); },
+    setIds(next) { ids = next; [...sel].forEach((x) => ids.includes(x) || sel.delete(x)); if (!ids.includes(anchor)) anchor = null; emit(); },
     has: (id) => sel.has(id), size: () => sel.size, values: () => [...sel],
   };
 }
 
-/** Island visibility follows the selection count; inert while hidden so Tab skips it. */
-function syncIsland(island, count, label = (n) => `${n} selected`) {
+/**
+ * Island visibility follows the selection count; inert while hidden so Tab skips it.
+ * `announce` is a live region OUTSIDE the island (a live region inside an element that is
+ * aria-hidden until the same moment isn't announced). If focus was inside the island when it
+ * hides, it goes to `returnFocus()` (e.g. the table) instead of falling to <body>.
+ */
+function syncIsland(island, count, { label = (n) => `${n} selected`, announce, returnFocus } = {}) {
   const show = count > 0;
+  const hadFocus = island.contains(document.activeElement);
   island.classList.toggle('show', show);
   island.setAttribute('aria-hidden', String(!show));
   island.inert = !show;
   if (show) island.querySelector('.count').textContent = label(count); // keep last label while leaving
+  if (announce) announce.textContent = show ? label(count) : 'Selection cleared';
+  if (!show && hadFocus && returnFocus) returnFocus()?.focus();
 }
 
 // === DEMO ===
@@ -106,7 +118,7 @@ const body = document.getElementById('body'), island = document.querySelector('[
 const selection = createSelection(data.map((d) => d.id), (sel) => {
   body.querySelectorAll('tr').forEach((tr) => { const on = sel.has(tr.dataset.row); tr.dataset.selected = String(on); tr.querySelector('input').checked = on; });
   all.checked = sel.size > 0 && sel.size === data.length; all.indeterminate = sel.size > 0 && sel.size < data.length;
-  syncIsland(island, sel.size);
+  syncIsland(island, sel.size, { announce: document.getElementById('announce'), returnFocus: () => body.querySelector('input[type=checkbox]') || all });
 });
 function render() {
   body.innerHTML = data.map((d) => `<tr data-row="${d.id}" data-done="${d.done}" data-selected="${selection.has(d.id)}">
@@ -124,7 +136,7 @@ island.addEventListener('click', (e) => {
   if (a === 'done') data.forEach((d) => { if (ids.includes(d.id)) d.done = true; });
   if (a === 'duplicate') data = data.flatMap((d) => (ids.includes(d.id) ? [d, { ...d, id: String(nextId++) }] : [d]));
   if (a === 'delete') data = data.filter((d) => !ids.includes(d.id));
-  selection.setIds(data.map((d) => d.id)); selection.clear(); render();
+  selection.setIds(data.map((d) => d.id)); render(); selection.clear(); // render first, so focus lands on live rows
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selection.size()) selection.clear(); });
 render(); syncIsland(island, 0);

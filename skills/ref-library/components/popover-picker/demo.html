@@ -58,9 +58,9 @@
     <button class="trigger" data-trigger="bottom" aria-haspopup="listbox" aria-expanded="false"></button>
   </div>
 
-  <div class="popover" data-popover role="dialog" aria-label="Choose a label">
-    <input type="text" placeholder="Search or create…" aria-label="Search labels" aria-controls="opts">
-    <div class="opts" id="opts" role="listbox"></div>
+  <div class="popover" data-popover aria-label="Choose a label">
+    <input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search or create…" aria-label="Search labels" aria-controls="opts">
+    <div class="opts" id="opts" role="listbox" aria-label="Labels"></div>
   </div>
 
 <script>
@@ -111,6 +111,63 @@ function moveActive(index, count, key) {
   return index;
 }
 
+/**
+ * Picker controller: one popover shared by any number of triggers.
+ * view: {
+ *   pop, input            the popover element and its search input
+ *   items(owner) → string[]               options for this trigger
+ *   current(owner) → string               its current value (starts active)
+ *   render(options, active, owner)        draw the list (options from pickerOptions)
+ *   choose(owner, option)                 apply a value or { create }
+ *   preferTop(trigger) → bool             e.g. triggers inside a bottom bar
+ * }
+ * Opening another trigger closes the first; Esc/choose return focus to the trigger; Tab or a
+ * click outside close without stealing focus; the popover is re-placed whenever its content,
+ * the viewport or the scroll position changes, so a flipped popover stays attached.
+ */
+function createPicker(view) {
+  const { pop, input } = view;
+  let owner = null, trigger = null, active = 0, options = [];
+
+  const place = () => trigger && placePopover(pop, trigger, { preferTop: view.preferTop(trigger) });
+  function refresh() {
+    options = pickerOptions(view.items(owner), input.value);
+    active = Math.min(active, options.length - 1);
+    view.render(options, active, owner);
+    if (active >= 0) input.setAttribute('aria-activedescendant', `opt${active}`); else input.removeAttribute('aria-activedescendant');
+    place();
+  }
+  function open(id, el) {
+    if (owner && owner !== id) close(false);
+    owner = id; trigger = el; input.value = '';
+    active = Math.max(0, view.items(id).indexOf(view.current(id)));
+    refresh();
+    pop.classList.add('show'); el.setAttribute('aria-expanded', 'true'); input.setAttribute('aria-expanded', 'true');
+    input.focus();
+  }
+  function close(returnFocus = true) {
+    if (!owner) return;
+    pop.classList.remove('show'); trigger.setAttribute('aria-expanded', 'false'); input.setAttribute('aria-expanded', 'false');
+    const t = trigger; owner = null; trigger = null;
+    if (returnFocus) t.focus();
+  }
+  function choose(i) { const o = options[i]; if (!o) return; const id = owner; close(); view.choose(id, o); }
+  function setActive(i) { if (i !== active) { active = i; refresh(); } }
+
+  input.addEventListener('input', () => { active = 0; refresh(); });
+  input.addEventListener('keydown', (e) => {
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); setActive(moveActive(active, options.length, e.key)); }
+    else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'Tab') close(false); // let focus move on
+  });
+  document.addEventListener('pointerdown', (e) => { if (owner && !pop.contains(e.target) && !trigger.contains(e.target)) close(false); });
+  addEventListener('resize', place);
+  addEventListener('scroll', place, true);
+
+  return { open, close, choose, setActive, toggle: (id, el) => (owner === id ? close() : open(id, el)), get owner() { return owner; } };
+}
+
 // === DEMO ===
 document.documentElement.style.setProperty('--d-in', `${OPEN_MS}ms`);
 document.documentElement.style.setProperty('--d-out', `${CLOSE_MS}ms`);
@@ -118,60 +175,32 @@ const COLORS = ['#3b5bdb', '#2f9e44', '#e8590c', '#ae3ec9', '#c92a2a', '#1098ad'
 const labels = ['Backlog', 'In progress', 'Review', 'Blocked', 'Done'];
 const pop = document.querySelector('[data-popover]'), input = pop.querySelector('input'), opts = pop.querySelector('.opts');
 const value = { top: 'In progress', bottom: 'Backlog' };
-let owner = null, active = 0, current = [];
-
 const color = (v) => COLORS[Math.max(0, labels.indexOf(v)) % COLORS.length];
+const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const triggerEl = (id) => document.querySelector(`[data-trigger="${id}"]`);
+
 function renderTrigger(id) {
-  const b = document.querySelector(`[data-trigger="${id}"]`);
-  b.innerHTML = `<span class="dot" style="background:${color(value[id])}"></span>${value[id]}<span class="chev">▾</span>`;
-}
-function renderOptions() {
-  current = pickerOptions(labels, input.value);
-  active = Math.min(active, current.length - 1);
-  opts.innerHTML = current.length ? current.map((o, i) => o.create
-    ? `<div role="option" class="create" id="opt${i}" aria-selected="${i === active}">Create “${o.create}”</div>`
-    : `<div role="option" id="opt${i}" aria-selected="${i === active}"><span class="dot" style="background:${color(o.value)}"></span>${o.value}${o.value === value[owner] ? '<span class="check">✓</span>' : ''}</div>`).join('')
-    : '<div class="empty">No labels</div>';
-  input.setAttribute('aria-activedescendant', active >= 0 ? `opt${active}` : '');
-  opts.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-}
-function open(id) {
-  owner = id; input.value = '';
-  active = Math.max(0, labels.indexOf(value[id]));
-  renderOptions();
-  const trigger = document.querySelector(`[data-trigger="${id}"]`);
-  placePopover(pop, trigger, { preferTop: !!trigger.closest('.bar') });
-  pop.classList.add('show'); trigger.setAttribute('aria-expanded', 'true');
-  input.focus();
-}
-function close(returnFocus = true) {
-  if (!owner) return;
-  const trigger = document.querySelector(`[data-trigger="${owner}"]`);
-  pop.classList.remove('show'); trigger.setAttribute('aria-expanded', 'false');
-  owner = null;
-  if (returnFocus) trigger.focus();
-}
-function choose(i) {
-  const o = current[i]; if (!o) return;
-  if (o.create) labels.push(o.create);
-  value[owner] = o.create || o.value; renderTrigger(owner); close();
+  triggerEl(id).innerHTML = `<span class="dot" style="background:${color(value[id])}"></span>${esc(value[id])}<span class="chev">▾</span>`;
 }
 
-['top', 'bottom'].forEach((id) => {
-  renderTrigger(id);
-  document.querySelector(`[data-trigger="${id}"]`).addEventListener('click', () => (owner === id ? close() : open(id)));
+const picker = createPicker({
+  pop, input,
+  items: () => labels,
+  current: (id) => value[id],
+  preferTop: (el) => !!el.closest('.bar'),
+  render(options, active, owner) {
+    opts.innerHTML = options.length ? options.map((o, i) => o.create
+      ? `<div role="option" class="create" id="opt${i}" aria-selected="${i === active}">Create “${esc(o.create)}”</div>`
+      : `<div role="option" id="opt${i}" aria-selected="${i === active}"><span class="dot" style="background:${color(o.value)}"></span>${esc(o.value)}${o.value === value[owner] ? '<span class="check">✓</span>' : ''}</div>`).join('')
+      : '<div class="empty">No labels</div>';
+    opts.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  },
+  choose(id, o) { if (o.create) labels.push(o.create); value[id] = o.create || o.value; renderTrigger(id); },
 });
-input.addEventListener('input', () => { active = 0; renderOptions(); });
-input.addEventListener('keydown', (e) => {
-  if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); active = moveActive(active, current.length, e.key); renderOptions(); }
-  else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
-  else if (e.key === 'Escape') { e.preventDefault(); close(); }
-});
-opts.addEventListener('pointermove', (e) => { const o = e.target.closest('[role="option"]'); if (!o) return;
-  const i = +o.id.slice(3); if (i !== active) { active = i; renderOptions(); } });
-opts.addEventListener('click', (e) => { const o = e.target.closest('[role="option"]'); if (o) choose(+o.id.slice(3)); });
-document.addEventListener('pointerdown', (e) => { if (owner && !e.target.closest('[data-popover], [data-trigger]')) close(false); });
-addEventListener('resize', () => owner && placePopover(pop, document.querySelector(`[data-trigger="${owner}"]`), { preferTop: owner === 'bottom' }));
+
+['top', 'bottom'].forEach((id) => { renderTrigger(id); triggerEl(id).addEventListener('click', () => picker.toggle(id, triggerEl(id))); });
+opts.addEventListener('pointermove', (e) => { const o = e.target.closest('[role="option"]'); if (o) picker.setActive(+o.id.slice(3)); });
+opts.addEventListener('click', (e) => { const o = e.target.closest('[role="option"]'); if (o) picker.choose(+o.id.slice(3)); });
 </script>
 </body>
 </html>

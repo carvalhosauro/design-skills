@@ -36,8 +36,11 @@ Toast motion follows asymmetric timing: in 240 ms ease-out, out 160 ms ease-in.
 1. `perform({ label, apply, revert, changed })` runs `apply`, flashes `changed()`, shows a toast
    with `label` + Undo, and pushes the entry on the undo stack.
 2. Undo (button or Ctrl/Cmd+Z) reverts the newest entry still on screen, flashes what it
-   restored, and hides its toast. Once a toast is gone, its action can't be undone from there.
-3. The toast timer pauses while the toast is hovered or has focus, and resumes on leave.
+   restored, and hides its toast. The view must call `onGone` whenever a toast leaves (expired,
+   trimmed, undone): from then on its action can't be undone. If focus was on the toast, it moves
+   to the restored item.
+3. The toast timer pauses while the toast is hovered **or** has focus (one paused state fed by
+   both inputs) and resumes only when neither holds.
 4. Inline confirm: first activation arms the button (label and color change). Second activation
    within `CONFIRM_MS` confirms. Timeout, blur or Esc disarm it. The confirmed delete then goes
    through `perform`, so it gets a toast with Undo too.
@@ -46,7 +49,9 @@ Toast motion follows asymmetric timing: in 240 ms ease-out, out 160 ms ease-in.
 
 ## Keyboard & touch
 
-- Ctrl/Cmd+Z undoes the latest action unless focus is in a text field (there it's text undo).
+- Ctrl/Cmd+Z undoes the latest action unless focus is in a text field, select or
+  contenteditable (there it's the field's own undo).
+- Deleting by keyboard moves focus to the neighbouring row.
 - The toast region is `role="status"`, `aria-live="polite"`: screen readers hear the label.
 - Tab reaches the Undo button; focusing it pauses the timer.
 - Inline confirm works with Enter/Space twice; Esc disarms.
@@ -55,8 +60,12 @@ Toast motion follows asymmetric timing: in 240 ms ease-out, out 160 ms ease-in.
 
 - Undo that refetches or rebuilds the list instead of reverting the exact change: the row
   jumps, or another user's edit is lost. Keep a precise `revert`.
-- Restoring a deleted row at the end of the list: put it back where it was (remember its next
-  sibling or index).
+- Restoring a deleted row at the end of the list: remember its **index**, not its next sibling
+  (the sibling may have been deleted too).
+- Absolute reverts ("set done back to false") break when toasts are undone out of order: make
+  reverts relative (flip back) or the entries independent.
+- Removing the row that holds keyboard focus drops focus to `<body>`: move it to the next row
+  first (`moveFocusBeforeRemoval`).
 - A toast that hides while the user is reaching for Undo: pause on hover and focus.
 - Inline confirm that stays armed forever: one stray click later deletes. Always disarm.
 - Ctrl+Z hijacked inside inputs.

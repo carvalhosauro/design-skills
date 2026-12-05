@@ -65,7 +65,14 @@ const MAX_TOASTS = 3;        // older toasts are dropped beyond this
 /**
  * Undo stack + toasts. `perform({ label, apply, revert, changed })` runs `apply`, shows a toast
  * and keeps `revert` until the toast is gone. `changed()` returns the elements to flash.
- * view: { showToast(text, onUndo) → { el, hide() }, highlight(elements) }.
+ * view: {
+ *   showToast(text, onUndo, onGone) → { el, hide() }
+ *       onGone MUST be called when the toast leaves (expired, trimmed or undone), so its action
+ *       can no longer be undone with Ctrl/Cmd+Z;
+ *   highlight(elements)
+ * }
+ * Reverts should be relative (flip back, put back at the remembered index) so toasts can be
+ * undone in any order.
  */
 function createUndoToasts(view) {
   const stack = []; // newest last: { revert, changed, toast }
@@ -82,23 +89,48 @@ function createUndoToasts(view) {
   function undo(entry = stack[stack.length - 1]) {
     if (!entry || !stack.includes(entry)) return false;
     drop(entry);
+    const hadFocus = entry.toast.el && entry.toast.el.contains(document.activeElement);
     entry.revert();
-    view.highlight(entry.changed());
+    const changed = entry.changed();
+    view.highlight(changed);
     entry.toast.hide();
+    // the toast is going away: don't leave keyboard focus inside it
+    if (hadFocus) focusWithin(changed[0]) || document.body.focus();
     return true;
   }
   return { perform, undo };
 }
 
-/** Toast lifetime: hides after TOAST_MS, paused while hovered or focused. */
+/** Toast lifetime: hides after TOAST_MS, paused while hovered OR focused (one state, two inputs). */
 function toastTimer(el, onExpire) {
-  let left = TOAST_MS, start = 0, t = 0;
-  const run = () => { start = performance.now(); t = setTimeout(onExpire, left); };
-  const pause = () => { clearTimeout(t); left -= performance.now() - start; };
-  el.addEventListener('pointerenter', pause); el.addEventListener('pointerleave', run);
-  el.addEventListener('focusin', pause); el.addEventListener('focusout', run);
-  run();
+  let left = TOAST_MS, start = 0, t = 0, paused = false, hovered = false, focused = false;
+  const sync = () => {
+    const shouldPause = hovered || focused;
+    if (shouldPause && !paused) { paused = true; clearTimeout(t); left -= performance.now() - start; }
+    else if (!shouldPause && paused) { paused = false; start = performance.now(); t = setTimeout(onExpire, left); }
+  };
+  el.addEventListener('pointerenter', () => { hovered = true; sync(); });
+  el.addEventListener('pointerleave', () => { hovered = false; sync(); });
+  el.addEventListener('focusin', () => { focused = true; sync(); });
+  el.addEventListener('focusout', (e) => { if (!el.contains(e.relatedTarget)) { focused = false; sync(); } });
+  start = performance.now(); t = setTimeout(onExpire, left);
   return () => clearTimeout(t);
+}
+
+/** Focus the first focusable element inside `el`; returns whether it found one. */
+function focusWithin(el) {
+  const f = el && el.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (f) f.focus();
+  return !!f;
+}
+
+/**
+ * Before removing `el` from a list, move keyboard focus (if it's inside `el`) to the next item,
+ * else the previous one, so keyboard and screen-reader users keep their place.
+ */
+function moveFocusBeforeRemoval(el) {
+  if (!el.contains(document.activeElement)) return;
+  focusWithin(el.nextElementSibling) || focusWithin(el.previousElementSibling);
 }
 
 /**
@@ -157,21 +189,21 @@ const undo = createUndoToasts({
 rows.forEach((row) => {
   const name = row.querySelector('.name').textContent;
   row.querySelector('[data-action="done"]').addEventListener('click', () => {
-    const was = row.dataset.done;
-    const next = was === 'true' ? 'false' : 'true';
-    undo.perform({ label: next === 'true' ? `“${name}” marked done` : `“${name}” reopened`,
-      apply: () => { row.dataset.done = next; }, revert: () => { row.dataset.done = was; }, changed: () => [row] });
+    const flip = () => { row.dataset.done = row.dataset.done === 'true' ? 'false' : 'true'; };
+    undo.perform({ label: row.dataset.done === 'true' ? `“${name}” reopened` : `“${name}” marked done`,
+      apply: flip, revert: flip, changed: () => [row] }); // relative revert: safe to undo out of order
   });
   inlineConfirm(row.querySelector('[data-action="delete"]'), { armedLabel: 'Confirm', onConfirm: () => {
-    const next = row.nextElementSibling;
+    const index = [...list.children].indexOf(row);
     undo.perform({ label: `“${name}” deleted`,
-      apply: () => row.remove(), revert: () => list.insertBefore(row, next && next.isConnected ? next : null),
+      apply: () => { moveFocusBeforeRemoval(row); row.remove(); },
+      revert: () => list.insertBefore(row, list.children[index] || null), // back at its index
       changed: () => (row.isConnected ? [row] : []) });
   } });
 });
 
 document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.target.matches('input, textarea')) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.target.matches('input, textarea, select, [contenteditable], [contenteditable] *')) {
     if (undo.undo()) e.preventDefault();
   }
 });

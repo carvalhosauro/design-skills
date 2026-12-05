@@ -53,9 +53,9 @@
     <button class="switcher" data-switcher aria-haspopup="listbox" aria-expanded="false" aria-label="Switch order">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
     <span class="keys"><kbd>[</kbd> <kbd>]</kbd> previous / next</span>
-    <div class="siblings" data-siblings role="dialog" aria-label="Orders">
-      <input type="text" placeholder="Find an order…" aria-label="Find an order">
-      <div class="list" role="listbox"></div>
+    <div class="siblings" data-siblings>
+      <input type="text" role="combobox" aria-autocomplete="list" aria-controls="siblist" placeholder="Find an order…" aria-label="Find an order">
+      <div class="list" id="siblist" role="listbox" aria-label="Orders"></div>
     </div>
   </div>
   <div class="body"><dl id="detail"></dl></div>
@@ -76,9 +76,61 @@ function createSiblings(items, currentId, onGo) {
   return {
     get current() { return current; },
     filter(q) { q = q.trim().toLowerCase(); return q ? items.filter((it) => `${it.title} ${it.sub}`.toLowerCase().includes(q)) : items; },
-    step(d) { const i = (index() + d + items.length) % items.length; this.go(items[i].id); },
+    step(d) {
+      if (!items.length) return;
+      const i = index();
+      const next = i < 0 ? (d > 0 ? 0 : items.length - 1) : (i + d + items.length) % items.length;
+      this.go(items[next].id);
+    },
     go(id) { if (id === current) return; current = id; onGo(items.find((it) => it.id === id)); },
   };
+}
+
+/**
+ * Switcher UI controller. view: { button, panel, input, render(shown, active, currentId) }.
+ * The panel opens under the chevron and grows from it; arrows move, Enter switches, Esc closes
+ * and refocuses the chevron, Tab or a click outside close. `[` / `]` step to the previous /
+ * next sibling unless typing, using a modifier, or the panel is open.
+ */
+function createSwitcher(nav, { button, panel, input, render }) {
+  let shown = [], active = 0;
+  const isOpen = () => panel.classList.contains('show');
+  function refresh() {
+    shown = nav.filter(input.value); active = Math.min(Math.max(active, 0), shown.length - 1);
+    render(shown, active, nav.current);
+    if (active >= 0) input.setAttribute('aria-activedescendant', `sib${active}`); else input.removeAttribute('aria-activedescendant');
+  }
+  function open() {
+    input.value = ''; active = Math.max(0, nav.filter('').findIndex((o) => o.id === nav.current));
+    refresh();
+    // grow from the chevron: align the panel under it, origin at its centre
+    panel.style.left = `${button.offsetLeft}px`;
+    panel.style.transformOrigin = `${button.offsetWidth / 2}px 0`;
+    panel.classList.add('show'); button.setAttribute('aria-expanded', 'true'); input.focus();
+  }
+  function close(returnFocus = true) {
+    if (!isOpen()) return;
+    panel.classList.remove('show'); button.setAttribute('aria-expanded', 'false');
+    if (returnFocus) button.focus();
+  }
+  function pick(i) { if (shown[i]) { nav.go(shown[i].id); close(); } }
+
+  button.addEventListener('click', () => (isOpen() ? close() : open()));
+  input.addEventListener('input', () => { active = 0; refresh(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; refresh(); }
+    else if (e.key === 'Enter') { e.preventDefault(); pick(active); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'Tab') close(false);
+  });
+  document.addEventListener('pointerdown', (e) => { if (isOpen() && !panel.contains(e.target) && !button.contains(e.target)) close(false); });
+  document.addEventListener('keydown', (e) => {
+    if (isOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    if (e.key === '[') nav.step(-1);
+    if (e.key === ']') nav.step(1);
+  });
+  return { open, close, pick };
 }
 
 // === DEMO ===
@@ -89,9 +141,8 @@ const ORDERS = [
   { id: '1042', title: 'Order #1042', sub: 'Table 9 · open', total: '64.20' }, { id: '1043', title: 'Order #1043', sub: 'Delivery · on the way', total: '27.90' },
   { id: '1044', title: 'Order #1044', sub: 'Table 2 · paid', total: '19.00' }, { id: '1045', title: 'Order #1045', sub: 'Takeaway · ready', total: '8.40' },
 ];
-const title = document.querySelector('[data-title]'), btn = document.querySelector('[data-switcher]');
-const panel = document.querySelector('[data-siblings]'), input = panel.querySelector('input'), list = panel.querySelector('.list');
-let shown = [], active = 0;
+const title = document.querySelector('[data-title]'), panel = document.querySelector('[data-siblings]');
+const list = panel.querySelector('.list');
 
 function renderPage(o) {
   title.textContent = o.title; document.title = `${o.title} · sibling-switcher`;
@@ -100,32 +151,15 @@ function renderPage(o) {
 const nav = createSiblings(ORDERS, '1042', renderPage);
 renderPage(ORDERS.find((o) => o.id === nav.current));
 
-function renderList() {
-  shown = nav.filter(input.value); active = Math.min(Math.max(active, 0), shown.length - 1);
-  list.innerHTML = shown.length ? shown.map((o, i) => `<div role="option" id="sib${i}" aria-selected="${i === active}" aria-current="${o.id === nav.current}">
-    <b>${o.title}</b><span>${o.sub}</span></div>`).join('') : '<div class="empty">No orders</div>';
-  input.setAttribute('aria-activedescendant', active >= 0 ? `sib${active}` : '');
-  list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-}
-function open() { input.value = ''; active = ORDERS.findIndex((o) => o.id === nav.current); renderList();
-  panel.classList.add('show'); btn.setAttribute('aria-expanded', 'true'); input.focus(); }
-function close(focus = true) { panel.classList.remove('show'); btn.setAttribute('aria-expanded', 'false'); if (focus) btn.focus(); }
-const isOpen = () => panel.classList.contains('show');
-
-btn.addEventListener('click', () => (isOpen() ? close() : open()));
-input.addEventListener('input', () => { active = 0; renderList(); });
-input.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; renderList(); }
-  if (e.key === 'Enter' && shown[active]) { e.preventDefault(); nav.go(shown[active].id); close(); }
-  if (e.key === 'Escape') { e.preventDefault(); close(); }
+const switcher = createSwitcher(nav, {
+  button: document.querySelector('[data-switcher]'), panel, input: panel.querySelector('input'),
+  render(shown, active, current) {
+    list.innerHTML = shown.length ? shown.map((o, i) => `<div role="option" id="sib${i}" aria-selected="${i === active}" aria-current="${o.id === current}">
+      <b>${o.title}</b><span>${o.sub}</span></div>`).join('') : '<div class="empty">No orders</div>';
+    list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  },
 });
-list.addEventListener('click', (e) => { const o = e.target.closest('[role="option"]'); if (o) { nav.go(shown[+o.id.slice(3)].id); close(); } });
-document.addEventListener('pointerdown', (e) => { if (isOpen() && !e.target.closest('[data-siblings], [data-switcher]')) close(false); });
-document.addEventListener('keydown', (e) => {
-  if (isOpen() || e.target.matches('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === '[') nav.step(-1);
-  if (e.key === ']') nav.step(1);
-});
+list.addEventListener('click', (e) => { const o = e.target.closest('[role="option"]'); if (o) switcher.pick(+o.id.slice(3)); });
 </script>
 </body>
 </html>

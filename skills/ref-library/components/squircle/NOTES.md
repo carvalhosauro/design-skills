@@ -54,6 +54,10 @@ outline on a wrapper.
 - **Native `corner-shape: squircle` is a superellipse, not Figma's smoothing.** It looks a bit
   tighter at the same radius. If it must match a Figma file exactly, bump the radius a little or
   use the path. Don't mix both on the same screen.
+- **Fallback sizing:** read the size with `offsetWidth/offsetHeight`, not
+  `getBoundingClientRect` (ancestor transforms such as a popover's scale-in would shrink the
+  path permanently), resolve `%` radii against the element (a 50% avatar is not 50 px), and
+  re-read the radius on each redraw.
 - **Radius bigger than half the side:** clamp (done in `cornerParams`), or pills turn into
   broken shapes.
 - **Only the outer surface rounded:** a card with a G2 outer and an inner image at the same

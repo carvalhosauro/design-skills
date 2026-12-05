@@ -34,7 +34,7 @@
 
   .samples { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
   .card { width: 260px; padding: 18px; background: var(--surface); border-radius: var(--r-card);
-          box-shadow: 0 0 0 1px var(--line); }
+          box-shadow: inset 0 0 0 1px var(--line); } /* inset: survives the clip-path fallback */
   .card h3 { margin: 0 0 6px; font-size: 15px; }
   .card p { margin: 0; color: var(--muted); }
   .btn { height: 40px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--text); color: #fff; font: inherit; }
@@ -42,7 +42,7 @@
   /* concentric: inner radius = outer radius − padding */
   .nest { width: 260px; padding: var(--pad); border-radius: var(--r-card); background: #e9ecef; }
   .nest > div { height: 120px; border-radius: calc(var(--r-card) - var(--pad)); background: var(--surface); }
-  .g2 [data-squircle], .g2 .nest, .g2 .nest > div { corner-shape: squircle; }
+  .g2 [data-squircle] { corner-shape: squircle; }
 </style>
 </head>
 <body>
@@ -71,7 +71,7 @@
     <div class="card" data-squircle><h3>Card</h3><p>Corners follow the toggle above.</p></div>
     <button class="btn" data-squircle>Button</button>
     <div class="avatar" data-squircle aria-label="Avatar"></div>
-    <div class="nest" data-concentric><div></div></div>
+    <div class="nest" data-concentric data-squircle><div data-squircle></div></div>
   </div>
 
 <script>
@@ -123,17 +123,25 @@ function squirclePath(x, y, w, h, radius, smoothing) {
 
 const supportsCornerShape = () => typeof CSS !== 'undefined' && CSS.supports('corner-shape', 'squircle');
 
+/** The element's corner radius in px; percentages resolve against its shorter side. */
+function radiusPx(el, w, h) {
+  const raw = getComputedStyle(el).borderTopLeftRadius.split(' ')[0];
+  const n = parseFloat(raw) || 0;
+  return raw.endsWith('%') ? (n / 100) * Math.min(w, h) : n;
+}
+
 /**
  * Give `el` squircle corners. Native: `corner-shape: squircle` on top of its border-radius
  * (keeps borders, shadows, outlines). Fallback: clip-path from squirclePath, kept in sync
- * with the element's size. Returns a cleanup function.
+ * with the element's layout size (offsetWidth/Height: unaffected by ancestor transforms) and
+ * re-reading the radius each time. The fallback clips anything drawn outside the box: use inset
+ * borders/rings and put shadows on a wrapper. Returns a cleanup function.
  */
 function applySquircle(el, { smoothing = SMOOTHING, force = false } = {}) {
   if (supportsCornerShape() && !force) { el.style.cornerShape = 'squircle'; return () => { el.style.cornerShape = ''; }; }
-  const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
   const draw = () => {
-    const { width: w, height: h } = el.getBoundingClientRect();
-    el.style.clipPath = `path("${squirclePath(0, 0, w, h, radius, smoothing)}")`;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.clipPath = `path("${squirclePath(0, 0, w, h, radiusPx(el, w, h), smoothing)}")`;
   };
   const ro = new ResizeObserver(draw);
   ro.observe(el); draw();

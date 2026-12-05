@@ -39,6 +39,8 @@
                     font-variant-numeric: tabular-nums; }
   .editable.editing { background: var(--surface); box-shadow: inset 0 0 0 2px var(--accent); cursor: auto; }
   .editable.invalid { box-shadow: inset 0 0 0 2px #e03131; }
+  .editable.rejected { animation: rejected 600ms ease-out; }
+  @keyframes rejected { 0%, 60% { box-shadow: inset 0 0 0 2px #e03131; } 100% { box-shadow: inset 0 0 0 1px transparent; } }
   .hint { margin-top: 16px; color: var(--muted); font-size: 12px; }
   @media (prefers-reduced-motion: reduce) { .editable.saved { animation: none; } }
 </style>
@@ -63,44 +65,61 @@ const PENCIL = '<svg data-pencil viewBox="0 0 24 24" aria-hidden="true"><path d=
 
 /**
  * Make `el` editable in place. `parse(text)` returns { ok, value } and `format(value)` the
- * display text. Click/Enter/F2 edit with the text selected; Enter/Tab/blur commit; Esc cancels.
+ * display text. Click / Enter / Space / F2 edit with the text selected.
+ * - Enter commits (invalid → stays open, red ring) and returns focus to the value.
+ * - Esc cancels and returns focus to the value.
+ * - Blur (Tab, clicking elsewhere) commits a valid value, or discards an invalid one with a short
+ *   "rejected" flash, and leaves focus wherever the user sent it.
+ * The value is always rendered as text, never as HTML.
  */
 function makeEditable(el, { parse = (t) => ({ ok: t.trim() !== '', value: t.trim() }), format = String, onSave = () => {} } = {}) {
   let value = parse(el.textContent).value;
-  const label = el.getAttribute('aria-label') || '';
-  const show = () => { el.innerHTML = `<span class="value">${format(value)}</span>${PENCIL}`; el.setAttribute('aria-label', `${label || 'Value'}: ${format(value)}, edit`); };
+  const label = el.getAttribute('aria-label') || 'Value';
+  const show = () => {
+    const span = document.createElement('span');
+    span.className = 'value'; span.textContent = format(value);
+    el.replaceChildren(span); el.insertAdjacentHTML('beforeend', PENCIL); // static icon markup only
+    el.setAttribute('aria-label', `${label}: ${format(value)}, edit`);
+  };
+  const pulse = (cls, ms) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
 
   function edit() {
     if (el.classList.contains('editing')) return;
     el.classList.add('editing'); el.removeAttribute('role'); el.tabIndex = -1;
-    el.innerHTML = '<input type="text" autocomplete="off">';
-    const input = el.firstChild;
-    input.value = format(value); input.focus(); input.select();
+    const input = document.createElement('input');
+    input.type = 'text'; input.autocomplete = 'off'; input.setAttribute('aria-label', label);
+    input.value = format(value);
+    el.replaceChildren(input); input.focus(); input.select();
     let done = false;
-    const finish = (commit) => {
-      if (done) return;
-      if (commit) {
-        const r = parse(input.value);
-        if (!r.ok) { el.classList.add('invalid'); input.focus(); return; }
-        const changed = r.value !== value; value = r.value;
-        if (changed) { onSave(value); el.classList.remove('saved'); void el.offsetWidth; el.classList.add('saved');
-          setTimeout(() => el.classList.remove('saved'), SAVE_FLASH_MS); }
-      }
+    const close = (refocus) => {
       done = true;
       el.classList.remove('editing', 'invalid'); el.setAttribute('role', 'button'); el.tabIndex = 0;
-      show(); el.focus({ preventScroll: true });
+      show(); if (refocus) el.focus({ preventScroll: true });
+    };
+    const commit = (refocus) => {
+      if (done) return;
+      const r = parse(input.value);
+      if (!r.ok) {
+        if (refocus) { el.classList.add('invalid'); return; }     // Enter: stay and fix it
+        close(false); pulse('rejected', SAVE_FLASH_MS / 2); return; // blur: discard, don't steal focus
+      }
+      const changed = r.value !== value; value = r.value;
+      close(refocus);
+      if (changed) { onSave(value); pulse('saved', SAVE_FLASH_MS); }
     };
     input.addEventListener('keydown', (e) => {
       e.stopPropagation(); // Enter would bubble to `el` and reopen the editor
-      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
-      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+      if (e.key === 'Escape') { e.preventDefault(); if (!done) close(true); }
     });
     input.addEventListener('input', () => el.classList.remove('invalid'));
-    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('blur', () => commit(false));
   }
 
   el.addEventListener('click', edit);
-  el.addEventListener('keydown', (e) => { if (!el.classList.contains('editing') && (e.key === 'Enter' || e.key === 'F2')) { e.preventDefault(); edit(); } });
+  el.addEventListener('keydown', (e) => {
+    if (!el.classList.contains('editing') && ['Enter', ' ', 'F2'].includes(e.key)) { e.preventDefault(); edit(); }
+  });
   show();
   return { get value() { return value; } };
 }
@@ -111,7 +130,7 @@ const parsers = {
   text: { parse: (t) => ({ ok: t.trim() !== '', value: t.trim() }), format: String },
   money: { parse: (t) => { const n = Number(t.trim().replace(',', '.')); return { ok: t.trim() !== '' && Number.isFinite(n) && n >= 0, value: Math.round(n * 100) / 100 }; },
            format: (v) => Number(v).toFixed(2) },
-  int: { parse: (t) => { const n = Number(t.trim()); return { ok: Number.isInteger(n) && n >= 0, value: n }; }, format: String },
+  int: { parse: (t) => { const v = t.trim(); const n = Number(v); return { ok: /^\d+$/.test(v) && Number.isSafeInteger(n), value: n }; }, format: String },
 };
 document.querySelectorAll('[data-field]').forEach((el) => {
   el.setAttribute('aria-label', el.closest('.line').querySelector('.label').textContent);

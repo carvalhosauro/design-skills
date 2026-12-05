@@ -24,8 +24,8 @@ DS's smallest radius).
 ## Squircle corners
 
 Prefer continuous (G2) corners on cards, sheets, avatars and buttons: `corner-shape: squircle`
-next to the DS `border-radius` (it keeps borders and shadows), with an SVG `clip-path` fallback
-where it isn't supported. Corner smoothing **~60%**. Apply it to nested surfaces too, with
+next to the DS `border-radius` (natively it keeps borders and shadows), with an SVG `clip-path`
+fallback where it isn't supported (the fallback clips outer shadows and borders: use inset ones). Corner smoothing **~60%**. Apply it to nested surfaces too, with
 concentric radii. Working code: ref-library → squircle.
 
 - Why: plain border-radius arcs show a visible "break" where the straight edge meets the curve;

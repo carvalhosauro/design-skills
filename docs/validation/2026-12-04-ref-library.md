@@ -70,3 +70,30 @@ Same setup, one runner per entry. Each case failed (no demo) before its demo exi
 Bugs the specs caught while building: Enter in the inline editor bubbled to its wrapper and
 reopened it; the island's checkbox click used `preventDefault`, which reverted the checked state.
 Screenshots of all six were checked by eye.
+
+## Second batch: review fixes — 26 regression cases
+
+A fresh review of the second batch found 15 important issues and 18 minor ones. Each fix got a
+case that failed before it (23 red; 3 already passed and stay as regressions):
+
+- **undo-toast:** a deleted row is restored at its index even when its neighbour was deleted
+  too. The toast timer pauses on hover OR focus as one state. `onGone` is documented in the core.
+  Focus moves to the next row after a keyboard delete. Toggles undo correctly out of order.
+- **popover-picker:** a flipped popover stays attached while typing. Opening another trigger
+  closes the first. The controller lives in PATTERN CORE. Tab closes.
+- **sibling-switcher:** the controller and the `[`/`]` guard live in PATTERN CORE. The list grows
+  from the chevron. Tab closes.
+- **editable-at-rest:**
+  - Tab advances.
+  - An invalid blur discards the edit instead of leaving two editors open.
+  - The value is rendered as text, not HTML.
+  - The input is labelled.
+  - Empty integers are rejected.
+  - Space starts editing.
+- **squircle fallback:** `%` radii resolve against the element. Size ignores ancestor
+  transforms. Concentric surfaces get squircled too.
+- **floating-island:** it fits a 360 px screen. Focus moves to the table after an action.
+  Shift-ranges still work after a delete.
+
+Full run after the fixes: 86/86 Playwright cases (flyout 15, tooltips 9, squircle 6 + 3,
+batch 30, regressions 23) and the 5 bash suites green.
