@@ -67,6 +67,16 @@ for dir in "$LIB"/components/*/; do
   fi
 done
 
+# every entry says which existing libraries already do this (or "None known"), so agents
+# reach for a library before porting the demo
+nolib=""
+for n in "$LIB"/components/*/NOTES.md; do
+  [ -f "$n" ] || continue
+  sec=$(sed -n '/^## Libraries/,/^## /p' "$n" | sed '1d;$d' | grep -E '^- |None known')
+  [ -n "$sec" ] || nolib+=" $(basename "$(dirname "$n")")"
+done
+[ -z "$nolib" ] && pass "every entry lists libraries" || fail "NOTES.md without a ## Libraries section (list libs or say None known):$nolib"
+
 # shared blocks: an entry may carry a copy of another entry's core (demos stay self-contained).
 # Copies are fenced by the same marker lines as the source and must match it byte for byte.
 src="$LIB/components/toast-stack/demo.html"
