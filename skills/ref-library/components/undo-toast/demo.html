@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<!--
+  ref-library · undo-toast
+  Every action ends in a toast; reversible ones carry Undo (and Ctrl/Cmd+Z). Destructive
+  actions use an inline confirm first. Whatever an action (or its undo) changed flashes briefly.
+  Origin: the user's own house rules (ui-taste feedback.md), re-implemented in plain JS.
+  The reusable logic is in the PATTERN CORE script section.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>undo-toast · inline confirm · change highlight</title>
+<style>
+  :root { --bg: #f6f6f4; --surface: #fff; --line: #e2e0da; --text: #1d1d1b; --muted: #6b6a64;
+          --accent: #3b5bdb; --danger: #c92a2a; --flash: #fff3bf;
+          --d-in: 240ms; --d-out: 160ms; --e-out: cubic-bezier(.2, .8, .2, 1); --e-in: cubic-bezier(.4, 0, 1, 1); }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 48px; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; max-width: 620px; }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .list { max-width: 640px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line);
+         transition: background-color 600ms ease; }
+  .row:first-child { border-top: 0; }
+  .row.changed { background: var(--flash); transition: none; }
+  .row .name { flex: 1; }
+  .row[data-done="true"] .name { color: var(--muted); text-decoration: line-through; }
+  .row .qty { color: var(--muted); font-variant-numeric: tabular-nums; width: 72px; text-align: right; }
+  .act { height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .act:hover { background: #f1f3f5; }
+  /* inline confirm: the control becomes its own confirmation */
+  .act[data-action="delete"] { color: var(--danger); min-width: 74px; transition: background-color 150ms, color 150ms; }
+  .act[data-action="delete"].confirming { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+  /* --- toaster styles (copied into undo-toast and floating-island; keep in sync) --- */
+  .toaster { position: fixed; right: 24px; bottom: calc(24px + env(safe-area-inset-bottom)); width: min(356px, calc(100vw - 32px));
+             height: 0; margin: 0; padding: 0; list-style: none; z-index: 100; }
+  .toaster > li { position: absolute; right: 0; bottom: 0; width: 100%; touch-action: none; user-select: none;
+                  background: #fff; color: #1d1d1b; border: 1px solid rgba(0, 0, 0, .08); border-radius: 12px;
+                  box-shadow: 0 4px 16px rgba(0, 0, 0, .08); transform-origin: top center;
+                  transition: transform 400ms ease, opacity 400ms ease, height 400ms ease; }
+  /* fills the gap above the next toast so hovering between toasts keeps the deck open */
+  .toaster > li::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 15px; }
+  .toaster > li.dragging { transition: none; cursor: grabbing; }
+  .toaster > li.leaving { pointer-events: none; transition: transform 200ms ease-in, opacity 200ms ease-in; }
+  .toast-clip { height: 100%; overflow: hidden; border-radius: inherit; } /* clips stacked toasts to the front one's height */
+  .toast-body { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: start; padding: 14px 14px 14px 16px; }
+  .toast-icon { width: 18px; height: 18px; margin-top: 1px; display: grid; place-items: center; }
+  .toast-icon svg { width: 18px; height: 18px; }
+  .toast-title { font-weight: 600; font-size: 14px; }
+  .toast-desc { grid-column: 2; color: #6b6a64; font-size: 13px; }
+  .toast-close { grid-row: 1; grid-column: 3; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #8a8983; display: grid; place-items: center; }
+  .toast-close:hover { background: rgba(0, 0, 0, .06); color: #1d1d1b; }
+  .toast-actions { grid-column: 2 / 4; margin-top: 8px; }
+  .toast-actions button { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: #1d1d1b; color: #fff; font-size: 13px; font-weight: 600; }
+  .toast-spin { width: 14px; height: 14px; border: 2px solid #d4d3ce; border-top-color: #6b6a64; border-radius: 50%; animation: toast-spin .7s linear infinite; }
+  @keyframes toast-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .toaster > li { transition-property: opacity, height; } }
+  /* --- end toaster styles --- */
+</style>
+</head>
+<body>
+  <h1>Undo toast</h1>
+  <p class="lead">Mark items done or delete them. Every action confirms itself in a toast; undo is one click
+    or <kbd>Ctrl</kbd>+<kbd>Z</kbd> away. Delete asks inline first. Changed rows flash so you see what moved.</p>
+  <div class="list" id="list"></div>
+
+<script>
+// === CONSTANTS ===
+const TOAST_MS = 5000;          // undo toasts stay this long (paused while hovered, focused or the tab is hidden)
+const CONFIRM_MS = 3000;     // inline confirm reverts to its normal state after this long
+const HIGHLIGHT_MS = 1200;   // changed rows flash this long, then fade
+const MAX_TOASTS = 3;        // older toasts are dropped beyond this
+const VISIBLE_TOASTS = 3;       // toaster (from toast-stack): toasts beyond this fade out of the deck
+const GAP_PX = 14;              // toaster: lift per stacked toast / gap when expanded
+const SCALE_STEP = 0.05;        // toaster: each toast behind the front one is 5% smaller
+const SWIPE_THRESHOLD_PX = 45;  // toaster: a slow swipe down this far dismisses
+const SWIPE_VELOCITY = 0.11;    // toaster: px/ms; a faster swipe dismisses at any distance
+
+// === PATTERN CORE ===
+/**
+ * Undo stack + toasts. `perform({ label, apply, revert, changed })` runs `apply`, shows a toast
+ * and keeps `revert` until the toast is gone. `changed()` returns the elements to flash.
+ * view: {
+ *   showToast(text, onUndo, onGone) → { el, hide() }
+ *       onGone MUST be called when the toast leaves (expired, trimmed or undone), so its action
+ *       can no longer be undone with Ctrl/Cmd+Z;
+ *   highlight(elements)
+ * }
+ * Reverts should be relative (flip back, put back at the remembered index) so toasts can be
+ * undone in any order.
+ */
+function createUndoToasts(view) {
+  const stack = []; // newest last: { revert, changed, toast }
+
+  function perform({ label, apply, revert, changed = () => [] }) {
+    apply();
+    view.highlight(changed());
+    const entry = { revert, changed };
+    entry.toast = view.showToast(label, () => undo(entry), () => drop(entry));
+    stack.push(entry);
+    while (stack.length > MAX_TOASTS) { const old = stack.shift(); old.toast.hide(); }
+  }
+  function drop(entry) { const i = stack.indexOf(entry); if (i >= 0) stack.splice(i, 1); }
+  function undo(entry = stack[stack.length - 1]) {
+    if (!entry || !stack.includes(entry)) return false;
+    drop(entry);
+    const hadFocus = entry.toast.el && entry.toast.el.contains(document.activeElement);
+    entry.revert();
+    const changed = entry.changed();
+    view.highlight(changed);
+    entry.toast.hide();
+    // the toast is going away: don't leave keyboard focus inside it
+    if (hadFocus) focusWithin(changed[0]) || document.body.focus();
+    return true;
+  }
+  return { perform, undo };
+}
+
+/** Focus the first focusable element inside `el`; returns whether it found one. */
+function focusWithin(el) {
+  const f = el && el.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (f) f.focus();
+  return !!f;
+}
+
+/**
+ * Before removing `el` from a list, move keyboard focus (if it's inside `el`) to the next item,
+ * else the previous one, so keyboard and screen-reader users keep their place.
+ */
+function moveFocusBeforeRemoval(el) {
+  if (!el.contains(document.activeElement)) return;
+  focusWithin(el.nextElementSibling) || focusWithin(el.previousElementSibling);
+}
+
+/**
+ * Inline confirm: first activation arms the button (label + style change), the second within
+ * CONFIRM_MS runs `onConfirm`. Leaving it alone, blurring it or Esc disarms it.
+ */
+function inlineConfirm(btn, { armedLabel = 'Confirm?', onConfirm }) {
+  const rest = btn.textContent; let t = 0;
+  const disarm = () => { clearTimeout(t); btn.classList.remove('confirming'); btn.textContent = rest; };
+  btn.addEventListener('click', () => {
+    if (btn.classList.contains('confirming')) { disarm(); onConfirm(); return; }
+    btn.classList.add('confirming'); btn.textContent = armedLabel;
+    t = setTimeout(disarm, CONFIRM_MS);
+  });
+  btn.addEventListener('blur', disarm);
+  btn.addEventListener('keydown', (e) => { if (e.key === 'Escape') disarm(); });
+}
+
+/** Change highlight: flash, then let the CSS transition fade it back. */
+function flash(elements) {
+  elements.forEach((el) => {
+    el.classList.remove('changed'); void el.offsetWidth; el.classList.add('changed');
+    clearTimeout(el._flashT); el._flashT = setTimeout(() => el.classList.remove('changed'), HIGHLIGHT_MS);
+  });
+}
+
+// --- toaster (copied into undo-toast and floating-island; keep in sync) ---
+/* createToaster({ expand }) → { show(opts) → id, update(id, opts), dismiss(id), promise(p, msgs) → p, el(id), setExpand(bool) }
+ *   opts: { title, description, type: 'default'|'success'|'error'|'info'|'loading', duration,
+ *           action: { label, onClick }, onRemove }
+ *   Newest toast is the last <li> and sits in front. Loading toasts have no timer.
+ *   onRemove fires exactly once, whatever removed the toast (timer, swipe, close, action, Esc). */
+const TOAST_ICONS = {
+  success: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#2f9e44"/><path d="m6 10.2 2.6 2.6L14 7.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  error: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#e03131"/><path d="M10 5.5v5.5M10 14.2v.3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  info: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#3b5bdb"/><path d="M10 9v5.5M10 5.8v.3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  loading: '<span class="toast-spin"></span>',
+};
+function createToaster({ expand = false } = {}) {
+  const root = document.createElement('ol');
+  root.className = 'toaster'; root.dataset.toaster = ''; root.setAttribute('aria-label', 'Notifications (Alt+T)');
+  document.body.append(root);
+  const toasts = []; // oldest first; the last one is in front
+  let hovered = false, focused = false, alwaysExpanded = expand, returnFocusTo = null, nextId = 1;
+  const expanded = () => alwaysExpanded || hovered || focused;
+  const paused = () => hovered || focused || document.hidden;
+
+  function render(t) {
+    const body = document.createElement('div'); body.className = 'toast-body';
+    const icon = TOAST_ICONS[t.type];
+    if (icon) { const i = document.createElement('span'); i.className = 'toast-icon'; i.innerHTML = icon; body.append(i); } // static markup
+    else body.append(document.createElement('span'));
+    const title = document.createElement('div'); title.className = 'toast-title'; title.textContent = t.title; body.append(title);
+    const close = document.createElement('button'); close.className = 'toast-close'; close.dataset.close = '';
+    close.setAttribute('aria-label', 'Close notification');
+    close.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    close.addEventListener('click', () => dismiss(t.id));
+    body.append(close);
+    if (t.description) { const d = document.createElement('div'); d.className = 'toast-desc'; d.textContent = t.description; body.append(d); }
+    if (t.action) {
+      const row = document.createElement('div'); row.className = 'toast-actions';
+      const b = document.createElement('button'); b.dataset.toastAction = ''; b.textContent = t.action.label;
+      b.addEventListener('click', () => { t.action.onClick(); dismiss(t.id); });
+      row.append(b); body.append(row);
+    }
+    const clip = document.createElement('div'); clip.className = 'toast-clip'; clip.append(body);
+    t.el.replaceChildren(clip);
+    t.el.dataset.type = t.type;
+    t.el.setAttribute('role', t.type === 'error' ? 'alert' : 'status'); // errors interrupt, the rest wait
+    t.el.setAttribute('aria-live', t.type === 'error' ? 'assertive' : 'polite');
+    t.el.setAttribute('aria-atomic', 'true');
+  }
+
+  // positions: stacked = lift + shrink and take the front toast's height; expanded = real heights + gap
+  function layout() {
+    const n = toasts.length, open = expanded();
+    const heights = toasts.map((t) => t.el.querySelector('.toast-body').offsetHeight + 2); // + border
+    const frontH = n ? heights[n - 1] : 0;
+    root.dataset.expanded = String(open);
+    let offset = 0;
+    for (let k = n - 1; k >= 0; k--) {
+      const t = toasts[k], i = n - 1 - k; // i = toasts in front of this one
+      const y = open ? -offset : -GAP_PX * i, s = open ? 1 : 1 - SCALE_STEP * i;
+      t.el.style.height = `${open || i === 0 ? heights[k] : frontH}px`;
+      t.el.style.transform = `translateY(${y + t.swipe}px) scale(${s})`;
+      t.el.style.opacity = i < VISIBLE_TOASTS ? '1' : '0';
+      t.el.style.pointerEvents = i < VISIBLE_TOASTS ? '' : 'none';
+      t.el.style.zIndex = String(k + 1);
+      offset += heights[k] + GAP_PX;
+    }
+  }
+
+  // timers: each toast keeps its remaining time; one paused state stops them all
+  function tick(t) {
+    clearTimeout(t.timer); t.timer = null;
+    if (!Number.isFinite(t.remaining) || paused()) return;
+    t.startedAt = Date.now();
+    t.timer = setTimeout(() => dismiss(t.id), t.remaining);
+  }
+  function pauseAll() { toasts.forEach((t) => { if (t.timer) { t.remaining -= Date.now() - t.startedAt; clearTimeout(t.timer); t.timer = null; } }); }
+  function sync() { if (paused()) pauseAll(); else toasts.forEach((t) => { if (!t.timer) tick(t); }); layout(); }
+
+  function show(opts) {
+    const t = { id: nextId++, type: 'default', swipe: 0, ...opts };
+    t.remaining = t.duration ?? (t.type === 'loading' ? Infinity : TOAST_MS);
+    t.el = document.createElement('li'); t.el.dataset.toast = ''; t.el.tabIndex = -1;
+    render(t);
+    t.el.style.transform = 'translateY(100%)'; t.el.style.opacity = '0';
+    root.append(t.el); toasts.push(t);
+    t.el.getBoundingClientRect(); // commit the start state so the entry transitions
+    bindSwipe(t); layout(); tick(t);
+    return t.id;
+  }
+  function update(id, opts) {
+    const t = toasts.find((x) => x.id === id); if (!t) return;
+    Object.assign(t, opts);
+    t.remaining = opts.duration ?? (t.type === 'loading' ? Infinity : TOAST_MS);
+    render(t); layout(); tick(t);
+  }
+  function dismiss(id) {
+    const k = toasts.findIndex((x) => x.id === id); if (k < 0) return;
+    const [t] = toasts.splice(k, 1);
+    clearTimeout(t.timer);
+    const hadFocus = t.el.contains(document.activeElement);
+    delete t.el.dataset.toast; t.el.classList.add('leaving'); t.el.removeAttribute('aria-live');
+    t.el.style.opacity = '0';
+    t.el.style.transform = `translateY(${k === toasts.length ? '100%' : `${parseFloat(t.el.style.transform.slice(11)) || 0}px`})`;
+    setTimeout(() => t.el.remove(), 200);
+    if (hadFocus) { // keep keyboard users in the stack, or send them back where they came from
+      const next = toasts[toasts.length - 1];
+      if (next) next.el.querySelector('button').focus();
+      else { focused = false; (returnFocusTo && returnFocusTo.isConnected ? returnFocusTo : document.body).focus?.(); }
+    }
+    if (!toasts.length) { hovered = false; focused = root.contains(document.activeElement); }
+    t.onRemove?.();
+    sync();
+  }
+
+  // swipe down to dismiss: far enough OR fast enough (momentum)
+  function bindSwipe(t) {
+    let startY = 0, startT = 0, dragging = false;
+    t.el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      dragging = true; startY = e.clientY; startT = performance.now();
+      t.el.setPointerCapture(e.pointerId); t.el.classList.add('dragging'); // keep the drag when the pointer leaves the toast
+    });
+    t.el.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dy = e.clientY - startY;
+      t.swipe = dy > 0 ? dy : dy / 4; // up is resisted
+      layout();
+    });
+    const end = () => {
+      if (!dragging) return; dragging = false; t.el.classList.remove('dragging');
+      const v = Math.abs(t.swipe) / Math.max(1, performance.now() - startT);
+      if (t.swipe >= SWIPE_THRESHOLD_PX || (t.swipe > 0 && v > SWIPE_VELOCITY)) dismiss(t.id);
+      else { t.swipe = 0; layout(); }
+    };
+    t.el.addEventListener('pointerup', end); t.el.addEventListener('pointercancel', end);
+  }
+
+  root.addEventListener('pointerenter', () => { hovered = true; sync(); });
+  root.addEventListener('pointerleave', (e) => { if (e.buttons) return; hovered = false; sync(); });
+  root.addEventListener('focusin', (e) => {
+    if (!root.contains(e.relatedTarget)) returnFocusTo = e.relatedTarget;
+    focused = true; sync();
+  });
+  root.addEventListener('focusout', (e) => { if (!root.contains(e.relatedTarget)) { focused = false; sync(); } });
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { const li = e.target.closest('li'); const t = toasts.find((x) => x.el === li); if (t) { e.preventDefault(); dismiss(t.id); } }
+  });
+  document.addEventListener('keydown', (e) => { // Alt+T jumps to the newest toast
+    if (e.altKey && e.code === 'KeyT' && toasts.length) { e.preventDefault(); toasts[toasts.length - 1].el.querySelector('button').focus(); }
+  });
+  document.addEventListener('visibilitychange', sync);
+  addEventListener('resize', layout);
+
+  function promise(p, { loading, success, error }) {
+    const id = show({ type: 'loading', title: loading });
+    const text = (m, v) => (typeof m === 'function' ? m(v) : m);
+    Promise.resolve(p).then(
+      (v) => update(id, { type: 'success', ...asOpts(text(success, v)) }),
+      (err) => update(id, { type: 'error', ...asOpts(text(error, err)) }));
+    return p;
+  }
+  const asOpts = (m) => (typeof m === 'string' ? { title: m } : m);
+
+  return { show, update, dismiss, promise, el: (id) => toasts.find((x) => x.id === id)?.el, setExpand(v) { alwaysExpanded = v; layout(); } };
+}
+// --- end toaster ---
+
+// === DEMO ===
+const ITEMS = [['Oat milk', 6], ['Espresso beans', 2], ['Paper cups', 500], ['Croissants', 24], ['Lemons', 12]];
+const UNDO_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z';
+const list = document.getElementById('list');
+const toaster = createToaster();
+const rows = ITEMS.map(([name, qty], i) => {
+  const row = document.createElement('div');
+  row.className = 'row'; row.dataset.row = String(i + 1); row.dataset.done = 'false';
+  row.innerHTML = `<span class="name">${name}</span><span class="qty">${qty} un</span>
+    <button class="act" data-action="done">Done</button><button class="act" data-action="delete">Delete</button>`;
+  return row;
+});
+rows.forEach((r) => list.append(r));
+
+const undo = createUndoToasts({
+  showToast(text, onUndo, onGone) { // the stacked toaster from toast-stack
+    const id = toaster.show({ title: text, description: `${UNDO_KEY} to undo`, duration: TOAST_MS,
+      action: { label: 'Undo', onClick: onUndo }, onRemove: onGone });
+    const el = toaster.el(id);
+    el.querySelector('[data-toast-action]').dataset.undo = '';
+    return { el, hide: () => toaster.dismiss(id) };
+  },
+  highlight: flash,
+});
+
+rows.forEach((row) => {
+  const name = row.querySelector('.name').textContent;
+  row.querySelector('[data-action="done"]').addEventListener('click', () => {
+    const flip = () => { row.dataset.done = row.dataset.done === 'true' ? 'false' : 'true'; };
+    undo.perform({ label: row.dataset.done === 'true' ? `“${name}” reopened` : `“${name}” marked done`,
+      apply: flip, revert: flip, changed: () => [row] }); // relative revert: safe to undo out of order
+  });
+  inlineConfirm(row.querySelector('[data-action="delete"]'), { armedLabel: 'Confirm', onConfirm: () => {
+    const index = [...list.children].indexOf(row);
+    undo.perform({ label: `“${name}” deleted`,
+      apply: () => { moveFocusBeforeRemoval(row); row.remove(); },
+      revert: () => list.insertBefore(row, list.children[index] || null), // back at its index
+      changed: () => (row.isConnected ? [row] : []) });
+  } });
+});
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.target.matches('input, textarea, select, [contenteditable], [contenteditable] *')) {
+    if (undo.undo()) e.preventDefault();
+  }
+});
+</script>
+</body>
+</html>

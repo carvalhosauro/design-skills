@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<!--
+  ref-library · popover-picker
+  A searchable picker popover that grows from its trigger, flips upward when there's no room
+  below (always upward from a bottom bar), closes faster than it opens, and ends with
+  "Create '<query>'" reachable by keyboard. Origin: the user's own house rules (ui-taste
+  overlays.md / motion.md), re-implemented in plain JS. Reusable logic: PATTERN CORE section.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>popover-picker · grow from trigger, flip, quick-create</title>
+<style>
+  :root { --bg: #f6f6f4; --surface: #fff; --line: #e2e0da; --text: #1d1d1b; --muted: #6b6a64; --accent: #3b5bdb; --accent-soft: #e8edfd;
+          --d-in: 220ms; --d-out: 150ms; --e-out: cubic-bezier(.2, .8, .2, 1); --e-in: cubic-bezier(.4, 0, 1, 1); }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; padding: 40px 48px; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; max-width: 620px; }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .trigger { height: 36px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line);
+             border-radius: 10px; background: var(--surface); }
+  .trigger:hover { background: #f1f3f5; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .chev { color: var(--muted); }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 48px;
+         background: var(--surface); border-top: 1px solid var(--line); }
+  .bar .hint { color: var(--muted); }
+
+  .popover { position: fixed; width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px;
+             box-shadow: 0 12px 32px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .06); z-index: 40;
+             opacity: 0; transform: scale(.96); visibility: hidden;
+             transition: opacity var(--d-out) var(--e-in), transform var(--d-out) var(--e-in), visibility 0s linear var(--d-out); }
+  .popover.show { opacity: 1; transform: none; visibility: visible;
+                  transition: opacity var(--d-in) var(--e-out), transform var(--d-in) var(--e-out), visibility 0s; }
+  .popover input { width: 100%; height: 34px; border: 0; border-bottom: 1px solid var(--line); padding: 0 8px; font: inherit; outline: none; margin-bottom: 4px; }
+  .popover { display: flex; flex-direction: column; }
+  .popover input { flex: none; }
+  .opts { max-height: 220px; min-height: 0; flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; }
+  [role="option"] { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 7px; cursor: pointer;
+                    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  [role="option"][aria-selected="true"] { background: var(--accent-soft); }
+  [role="option"] .check { margin-left: auto; color: var(--accent); }
+  [role="option"].create { color: var(--accent); font-weight: 500; }
+  .empty { padding: 8px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .popover, .popover.show { transform: none; } }
+</style>
+</head>
+<body>
+  <h1>Popover picker</h1>
+  <p class="lead">Open a picker at the top: it grows down out of its button. Open the one in the bottom bar: it flips and
+    grows upward. Type a name that doesn't exist and the last option creates it. Arrows, Enter and Esc work throughout.</p>
+  <button class="trigger" data-trigger="top" aria-haspopup="listbox" aria-expanded="false"></button>
+
+  <div class="bar">
+    <span class="hint">Bottom bar:</span>
+    <button class="trigger" data-trigger="bottom" aria-haspopup="listbox" aria-expanded="false"></button>
+  </div>
+
+  <div class="popover" data-popover aria-label="Choose a label">
+    <input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search or create…" aria-label="Search labels" aria-controls="opts">
+    <div class="opts" id="opts" role="listbox" aria-label="Labels"></div>
+  </div>
+
+<script>
+// === CONSTANTS ===
+const GAP_PX = 6;           // space between trigger and popover
+const EDGE_PX = 8;          // minimum distance from the viewport edge
+const OPEN_MS = 220;        // grow-in duration (ease-out)
+const CLOSE_MS = 150;       // shrink-out duration (ease-in), faster than open
+
+// === PATTERN CORE ===
+/**
+ * Place a popover next to its trigger. Prefers below; flips above when below doesn't fit and
+ * above has more room, or always when `preferTop` (bottom bars). Sets transform-origin on the
+ * trigger's edge so the popover grows out of it. Returns the side used.
+ */
+function placePopover(pop, trigger, { preferTop = false } = {}) {
+  const t = trigger.getBoundingClientRect();
+  pop.style.maxHeight = ''; // measure the natural height first
+  const natural = pop.offsetHeight, w = pop.offsetWidth;
+  const below = innerHeight - t.bottom - GAP_PX - EDGE_PX, above = t.top - GAP_PX - EDGE_PX;
+  const side = preferTop || (natural > below && above > below) ? 'top' : 'bottom';
+  // not enough room on the chosen side: cap the height and let the list scroll
+  const room = side === 'top' ? above : below;
+  if (natural > room) pop.style.maxHeight = `${Math.max(0, room)}px`;
+  const h = pop.offsetHeight;
+  const left = Math.min(Math.max(EDGE_PX, t.left), innerWidth - w - EDGE_PX);
+  const top = side === 'bottom' ? t.bottom + GAP_PX : t.top - GAP_PX - h;
+  pop.style.left = `${left}px`; pop.style.top = `${top}px`;
+  const ox = Math.min(Math.max(0, t.left + t.width / 2 - left), w);
+  pop.style.transformOrigin = `${ox}px ${side === 'bottom' ? 0 : h}px`;
+  pop.dataset.side = side;
+  return side;
+}
+
+/**
+ * Options for a query: matches, plus a trailing "Create" option when no exact match exists.
+ * Every option, including Create, is reachable with the arrows.
+ */
+function pickerOptions(items, query) {
+  const q = query.trim().toLowerCase();
+  const matches = items.filter((it) => it.toLowerCase().includes(q));
+  const exact = items.some((it) => it.toLowerCase() === q);
+  return q && !exact ? [...matches.map((v) => ({ value: v })), { create: query.trim() }] : matches.map((v) => ({ value: v }));
+}
+
+/** Arrow navigation over a list of options; wraps; Home/End jump. */
+function moveActive(index, count, key) {
+  if (!count) return -1;
+  if (key === 'ArrowDown') return (index + 1) % count;
+  if (key === 'ArrowUp') return (index - 1 + count) % count;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  return index;
+}
+
+/**
+ * Picker controller: one popover shared by any number of triggers.
+ * view: {
+ *   pop, input            the popover element and its search input
+ *   items(owner) → string[]               options for this trigger
+ *   current(owner) → string               its current value (starts active)
+ *   render(options, active, owner)        draw the list (options from pickerOptions)
+ *   choose(owner, option)                 apply a value or { create }
+ *   preferTop(trigger) → bool             e.g. triggers inside a bottom bar
+ * }
+ * Opening another trigger closes the first; Esc/choose return focus to the trigger; Tab or a
+ * click outside close without stealing focus; the popover is re-placed whenever its content,
+ * the viewport or the scroll position changes, so a flipped popover stays attached.
+ */
+function createPicker(view) {
+  const { pop, input } = view;
+  let owner = null, trigger = null, active = 0, options = [];
+
+  const place = () => trigger && placePopover(pop, trigger, { preferTop: view.preferTop(trigger) });
+  function refresh() {
+    options = pickerOptions(view.items(owner), input.value);
+    active = Math.min(active, options.length - 1);
+    view.render(options, active, owner);
+    if (active >= 0) input.setAttribute('aria-activedescendant', `opt${active}`); else input.removeAttribute('aria-activedescendant');
+    place();
+  }
+  function open(id, el) {
+    if (owner && owner !== id) close(false);
+    owner = id; trigger = el; input.value = '';
+    active = Math.max(0, view.items(id).indexOf(view.current(id)));
+    refresh();
+    pop.classList.add('show'); el.setAttribute('aria-expanded', 'true'); input.setAttribute('aria-expanded', 'true');
+    input.focus();
+  }
+  function close(returnFocus = true) {
+    if (!owner) return;
+    pop.classList.remove('show'); trigger.setAttribute('aria-expanded', 'false'); input.setAttribute('aria-expanded', 'false');
+    const t = trigger; owner = null; trigger = null;
+    if (returnFocus) t.focus();
+  }
+  function choose(i) { const o = options[i]; if (!o) return; const id = owner; close(); view.choose(id, o); }
+  function setActive(i) { if (i !== active) { active = i; refresh(); } }
+
+  input.addEventListener('input', () => { active = 0; refresh(); });
+  input.addEventListener('keydown', (e) => {
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); setActive(moveActive(active, options.length, e.key)); }
+    else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'Tab') close(false); // let focus move on
+  });
+  document.addEventListener('pointerdown', (e) => { if (owner && !pop.contains(e.target) && !trigger.contains(e.target)) close(false); });
+  addEventListener('resize', place);
+  addEventListener('scroll', place, true);
+
+  return { open, close, choose, setActive, toggle: (id, el) => (owner === id ? close() : open(id, el)), get owner() { return owner; } };
+}
+
+// === DEMO ===
+document.documentElement.style.setProperty('--d-in', `${OPEN_MS}ms`);
+document.documentElement.style.setProperty('--d-out', `${CLOSE_MS}ms`);
+const COLORS = ['#3b5bdb', '#2f9e44', '#e8590c', '#ae3ec9', '#c92a2a', '#1098ad'];
+const labels = ['Backlog', 'In progress', 'Review', 'Blocked', 'Done'];
+const pop = document.querySelector('[data-popover]'), input = pop.querySelector('input'), opts = pop.querySelector('.opts');
+const value = { top: 'In progress', bottom: 'Backlog' };
+const color = (v) => COLORS[Math.max(0, labels.indexOf(v)) % COLORS.length];
+const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const triggerEl = (id) => document.querySelector(`[data-trigger="${id}"]`);
+
+function renderTrigger(id) {
+  triggerEl(id).innerHTML = `<span class="dot" style="background:${color(value[id])}"></span>${esc(value[id])}<span class="chev">▾</span>`;
+}
+
+const picker = createPicker({
+  pop, input,
+  items: () => labels,
+  current: (id) => value[id],
+  preferTop: (el) => !!el.closest('.bar'),
+  render(options, active, owner) {
+    opts.innerHTML = options.length ? options.map((o, i) => o.create
+      ? `<div role="option" class="create" id="opt${i}" aria-selected="${i === active}">Create “${esc(o.create)}”</div>`
+      : `<div role="option" id="opt${i}" aria-selected="${i === active}"><span class="dot" style="background:${color(o.value)}"></span>${esc(o.value)}${o.value === value[owner] ? '<span class="check">✓</span>' : ''}</div>`).join('')
+      : '<div class="empty">No labels</div>';
+    opts.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  },
+  choose(id, o) { if (o.create) labels.push(o.create); value[id] = o.create || o.value; renderTrigger(id); },
+});
+
+['top', 'bottom'].forEach((id) => { renderTrigger(id); triggerEl(id).addEventListener('click', () => picker.toggle(id, triggerEl(id))); });
+opts.addEventListener('pointermove', (e) => { const o = e.target.closest('[role="option"]'); if (o) picker.setActive(+o.id.slice(3)); });
+opts.addEventListener('click', (e) => { const o = e.target.closest('[role="option"]'); if (o) picker.choose(+o.id.slice(3)); });
+</script>
+</body>
+</html>

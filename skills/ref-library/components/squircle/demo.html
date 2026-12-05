@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<!--
+  ref-library · squircle
+  G2 (continuous, "squircle") corners instead of G1 border-radius arcs: native CSS
+  `corner-shape: squircle` where supported, an SVG `clip-path: path()` fallback built with
+  Figma's published corner-smoothing construction elsewhere. Also shows concentric corners.
+  Origin: the user's own design canvas (corner comparison board), re-implemented in plain JS.
+  The reusable logic is in the PATTERN CORE script section.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>squircle · G1 vs G2 corners</title>
+<style>
+  :root { --bg: #f6f6f4; --surface: #fff; --line: #e2e0da; --text: #1d1d1b; --muted: #6b6a64;
+          --g1: #e8590c; --g2: #3b5bdb; --r-card: 24px; --pad: 10px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 48px; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+         color: var(--text); background: var(--bg); }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; max-width: 680px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: center; margin-bottom: 28px; }
+  .controls label { display: flex; gap: 10px; align-items: center; }
+  .controls output { font-variant-numeric: tabular-nums; min-width: 48px; color: var(--muted); }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #e7f5ec; color: #2b8a3e; }
+  .badge.off { background: #fff4e6; color: #d9480f; }
+
+  .compare { display: grid; grid-template-columns: repeat(3, minmax(0, 300px)); gap: 28px; margin-bottom: 40px; }
+  figure { margin: 0; }
+  figure svg { width: 100%; aspect-ratio: 1; display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  figcaption { margin-top: 10px; color: var(--muted); }
+  figcaption b { display: block; color: var(--text); }
+
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: 40px; }
+  .pair h2 { font-size: 13px; font-weight: 600; margin: 0 0 14px; }
+  .pair h2.g1c { color: var(--g1); } .pair h2.g2c { color: var(--g2); }
+  .samples { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; max-width: 420px; }
+  .card { width: 220px; padding: 18px; background: var(--surface); border-radius: var(--r-card);
+          box-shadow: inset 0 0 0 1px var(--line); } /* inset: survives the clip-path fallback */
+  .card h3 { margin: 0 0 6px; font-size: 15px; }
+  .card p { margin: 0; color: var(--muted); }
+  .btn { height: 44px; padding: 0 20px; border: 0; border-radius: calc(var(--r-card) * .6); background: var(--text); color: #fff; font: inherit; }
+  .avatar { width: 88px; height: 88px; border-radius: var(--r-card); background: linear-gradient(135deg, #748ffc, #3b5bdb); }
+  /* concentric: inner radius = outer radius − padding */
+  .nest { width: 220px; padding: var(--pad); border-radius: var(--r-card); background: #e9ecef; }
+  .nest > div { height: 120px; border-radius: calc(var(--r-card) - var(--pad)); background: var(--surface); }
+</style>
+</head>
+<body>
+  <h1>Squircle corners</h1>
+  <p class="lead">Same components, same radius: G1 on the left, G2 on the right (the difference grows with the radius). A border-radius corner jumps from a straight line into a circular arc, and you can see the break.
+    A squircle starts bending earlier, with zero curvature, and eases into the radius. Same radius, softer shape.</p>
+
+  <div class="controls">
+    <label>Radius <input type="range" id="radius" min="24" max="150" step="2" value="96"><output id="radiusOut"></output></label>
+    <label>Smoothing <input type="range" id="smoothing" min="0" max="1" step="0.05" value="0.6"><output id="smoothOut"></output></label>
+    <label>UI radius <input type="range" id="uiRadius" min="8" max="44" step="2" value="28"><output id="uiOut"></output></label>
+    <label><input type="checkbox" id="fallback"> Force SVG fallback</label>
+    <span class="badge" id="support"></span>
+  </div>
+
+  <div class="compare">
+    <figure><svg viewBox="0 0 360 360" aria-label="G1 corner"><path id="pG1" fill="#f1f3f5" stroke="var(--g1)" stroke-width="1.5"/></svg>
+      <figcaption><b>G1 · border-radius</b>Straight line, then a circular arc: curvature jumps from 0 to 1/r.</figcaption></figure>
+    <figure><svg viewBox="0 0 360 360" aria-label="G2 corner"><path id="pG2" fill="#f1f3f5" stroke="var(--g2)" stroke-width="1.5"/></svg>
+      <figcaption><b>G2 · squircle</b>Curvature starts at 0 and grows into the radius: a continuous corner.</figcaption></figure>
+    <figure><svg id="zoom" aria-label="Corners overlaid, zoomed"><path id="zG1" fill="none" stroke="var(--g1)"/><path id="zG2" fill="none" stroke="var(--g2)"/></svg>
+      <figcaption><b>Overlaid, corner zoomed</b><span id="zoomCap"></span></figcaption></figure>
+  </div>
+
+  <div class="pair">
+    <div><h2 class="g1c">G1 · border-radius</h2>
+      <div class="samples">
+        <div class="card"><h3>Card</h3><p>Plain border-radius.</p></div>
+        <button class="btn">Button</button>
+        <div class="avatar" aria-label="Avatar"></div>
+        <div class="nest"><div></div></div>
+      </div></div>
+    <div><h2 class="g2c">G2 · squircle</h2>
+      <div class="samples g2" id="samples">
+        <div class="card" data-squircle><h3>Card</h3><p>Same radius, continuous corner.</p></div>
+        <button class="btn" data-squircle>Button</button>
+        <div class="avatar" data-squircle aria-label="Avatar"></div>
+        <div class="nest" data-concentric data-squircle><div data-squircle></div></div>
+      </div></div>
+  </div>
+
+<script>
+// === CONSTANTS ===
+const SMOOTHING = 0.6;      // corner smoothing, 0 = border-radius arc, 0.6 ≈ iOS continuous corner
+
+// === PATTERN CORE ===
+/**
+ * Figma's corner-smoothing construction ("Desperately seeking squircles"): each corner is
+ * bezier → arc → bezier. With smoothing s the curve starts p = (1 + s)·r from the corner
+ * instead of r. `budget` is the most a corner may use (half the shorter side).
+ */
+function cornerParams(radius, smoothing, budget) {
+  const r = Math.min(radius, budget);
+  if (r <= 0) return null;
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const p = Math.min((1 + smoothing) * r, budget);
+  const sm = Math.max(0, Math.min(smoothing, budget / r - 1));
+  const arcMeasure = 90 * (1 - sm);
+  const arcLen = Math.sin(rad(arcMeasure / 2)) * r * Math.SQRT2;
+  const alpha = (90 - arcMeasure) / 2;
+  const p34 = r * Math.tan(rad(alpha / 2));
+  const beta = 45 * sm;
+  const c = p34 * Math.cos(rad(beta));
+  const d = c * Math.tan(rad(beta));
+  const b = (p - arcLen - c - d) / 3;
+  const a = 2 * b;
+  return { a, b, c, d, p, arcLen, r };
+}
+
+/** SVG path for a w×h rectangle at (x, y) with smoothed corners. */
+function squirclePath(x, y, w, h, radius, smoothing) {
+  const k = cornerParams(radius, smoothing, Math.min(w, h) / 2);
+  if (!k) return `M ${x} ${y} H ${x + w} V ${y + h} H ${x} Z`;
+  const { a, b, c, d, p, arcLen: L, r } = k;
+  const abc = a + b + c, bc = b + c;
+  return [
+    'M', x + w - p, y,
+    'c', a, 0, a + b, 0, abc, d, 'a', r, r, 0, 0, 1, L, L, 'c', d, c, d, bc, d, abc,
+    'L', x + w, y + h - p,
+    'c', 0, a, 0, a + b, -d, abc, 'a', r, r, 0, 0, 1, -L, L, 'c', -c, d, -bc, d, -abc, d,
+    'L', x + p, y + h,
+    'c', -a, 0, -(a + b), 0, -abc, -d, 'a', r, r, 0, 0, 1, -L, -L, 'c', -d, -c, -d, -bc, -d, -abc,
+    'L', x, y + p,
+    'c', 0, -a, 0, -(a + b), d, -abc, 'a', r, r, 0, 0, 1, L, -L, 'c', c, -d, bc, -d, abc, -d,
+    'Z',
+  ].join(' ');
+}
+
+const supportsCornerShape = () => typeof CSS !== 'undefined' && CSS.supports('corner-shape', 'squircle');
+
+/** The element's corner radius in px; percentages resolve against its shorter side. */
+function radiusPx(el, w, h, raw = getComputedStyle(el).borderTopLeftRadius.split(' ')[0]) {
+  const n = parseFloat(raw) || 0;
+  return raw.endsWith('%') ? (n / 100) * Math.min(w, h) : n;
+}
+
+/**
+ * Native equivalent of Figma's smoothing. `corner-shape: squircle` alone is a much squarer curve
+ * than Figma's at the same radius. Figma's corner spreads over (1 + s)·r and keeps G1's arc at
+ * the diagonal, so: radius × (1 + s), and the superellipse exponent that passes through that
+ * same diagonal point. s = 0 gives superellipse(1), a plain arc.
+ */
+function nativeCorner(smoothing) {
+  const n = Math.LN2 / -Math.log(1 - (1 - Math.SQRT1_2) / (1 + smoothing)); // exponent of |x|^n + |y|^n = 1
+  return { scale: 1 + smoothing, k: Math.log2(n) };                          // corner-shape: superellipse(k) = exponent 2^k
+}
+
+/**
+ * Give `el` squircle corners, the same shape in both paths. Native: `corner-shape:
+ * superellipse(k)` with the radius scaled by nativeCorner (keeps borders, shadows, outlines).
+ * Fallback: clip-path from squirclePath, which clips anything drawn outside the box (use inset
+ * rings, shadows on a wrapper). Both follow the element's layout size (offsetWidth/Height:
+ * unaffected by ancestor transforms) and resolve % radii. Returns a cleanup function.
+ */
+function applySquircle(el, { smoothing = SMOOTHING, force = false } = {}) {
+  const raw = getComputedStyle(el).borderTopLeftRadius.split(' ')[0]; // the design-system radius
+  const native = supportsCornerShape() && !force;
+  const draw = () => {
+    const w = el.offsetWidth, h = el.offsetHeight, r = radiusPx(el, w, h, raw);
+    if (native) {
+      // same budget as cornerParams: no room for the full spread → less smoothing, like Figma
+      const budget = Math.min(w, h) / 2, rr = Math.min(r, budget);
+      const { scale, k } = nativeCorner(rr > 0 ? Math.max(0, Math.min(smoothing, budget / rr - 1)) : 0);
+      el.style.borderRadius = `${rr * scale}px`;
+      el.style.cornerShape = `superellipse(${k.toFixed(3)})`;
+    } else el.style.clipPath = `path("${squirclePath(0, 0, w, h, r, smoothing)}")`;
+  };
+  const ro = new ResizeObserver(draw);
+  ro.observe(el); draw();
+  return () => { ro.disconnect(); el.style.clipPath = ''; el.style.cornerShape = ''; el.style.borderRadius = ''; };
+}
+
+// === DEMO ===
+const $ = (id) => document.getElementById(id);
+const samples = $('samples');
+let cleanups = [];
+
+function drawCompare() {
+  const radius = +$('radius').value, s = +$('smoothing').value;
+  $('radiusOut').textContent = `${radius} px`; $('smoothOut').textContent = `${Math.round(s * 100)}%`;
+  const g1 = squirclePath(20, 20, 320, 320, radius, 0), g2 = squirclePath(20, 20, 320, 320, radius, s);
+  $('pG1').setAttribute('d', g1); $('pG2').setAttribute('d', g2);
+  $('zG1').setAttribute('d', g1); $('zG2').setAttribute('d', g2);
+  const zoom = Math.max(1.7 * Math.min(radius, 160), 24), zx = 340 - zoom * 0.85, zy = 20 - zoom * 0.15;
+  const z = $('zoom'); z.setAttribute('viewBox', `${zx} ${zy} ${zoom} ${zoom}`);
+  const sw = (zoom / 300) * 2.5;
+  $('zG1').setAttribute('stroke-width', sw); $('zG1').setAttribute('stroke-dasharray', `${sw * 3} ${sw * 2.4}`);
+  $('zG2').setAttribute('stroke-width', sw);
+  const k = cornerParams(radius, s, 160);
+  $('zoomCap').textContent = `Dashed: G1. Solid: G2, which starts bending ${Math.round(k.p)} px from the corner instead of ${radius} px.`;
+}
+
+function applySamples() {
+  cleanups.forEach((f) => f()); cleanups = [];
+  const force = $('fallback').checked;
+  const r = +$('uiRadius').value;
+  document.documentElement.style.setProperty('--r-card', `${r}px`); $('uiOut').textContent = `${r} px`;
+  samples.querySelectorAll('[data-squircle]').forEach((el) =>
+    cleanups.push(applySquircle(el, { smoothing: +$('smoothing').value, force })));
+}
+
+const native = supportsCornerShape();
+$('support').textContent = native ? 'Native corner-shape: supported' : 'Native corner-shape: not supported (SVG fallback)';
+$('support').classList.toggle('off', !native);
+['radius', 'smoothing'].forEach((id) => $(id).addEventListener('input', () => { drawCompare(); if (id === 'smoothing') applySamples(); }));
+$('fallback').addEventListener('change', applySamples);
+$('uiRadius').addEventListener('input', applySamples);
+drawCompare(); applySamples();
+
+// test hook (not part of the pattern)
+window.__squircle = { forceFallback(v) { $('fallback').checked = v; applySamples(); } };
+</script>
+</body>
+</html>

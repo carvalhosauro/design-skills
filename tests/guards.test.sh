@@ -97,6 +97,17 @@ expect_rl protocol_relative_url_fails "$TMP/rl-proto" 1 "external"
 reflib "$TMP/rl-imp";    echo "import x from 'https://esm.example/x';" >> "$TMP/rl-imp/$D/demo.html"
 expect_rl static_import_url_fails "$TMP/rl-imp" 1 "external"
 
+toastfix() { # toastfix <dir>: fixture with a toast-stack source and a demo-entry carrying its toaster copy
+  reflib "$1"; local L=$1/skills/ref-library
+  mkdir -p "$L/components/toast-stack"; cp "$1/$D/NOTES.md" "$L/components/toast-stack/"
+  printf '| t | t | x | `components/toast-stack` |\n' >> "$L/INDEX.md"
+  local blk='/* --- toaster styles --- */\n.t{}\n/* --- end toaster styles --- */\n<script>\n// === CONSTANTS ===\nconst FOO_MS = 1;\n// === PATTERN CORE ===\n// --- toaster ---\nfunction t(){}\n// --- end toaster ---\n// === DEMO ===\n</script>\n'
+  printf "$blk" > "$L/components/toast-stack/demo.html"; printf "$blk" > "$1/$D/demo.html"
+}
+toastfix "$TMP/rl-copy";  expect_rl toaster_copy_in_sync_passes "$TMP/rl-copy" 0
+toastfix "$TMP/rl-drift"; sed -i 's/function t(){}/function t(){ return 1; }/' "$TMP/rl-drift/$D/demo.html"
+expect_rl toaster_copy_drift_fails "$TMP/rl-drift" 1 "toaster copy differs"
+
 # allow-list edge cases
 fixture "$TMP/nested";    mkdir -p "$TMP/nested/skills/demo/references/components"
 echo '<p>x</p>' > "$TMP/nested/skills/demo/references/components/x.html"

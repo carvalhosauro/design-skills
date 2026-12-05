@@ -13,18 +13,21 @@ read its NOTES.md and demo.html and port it, keeping the constants.
 | **Warm switch** | Once one hover menu is open, its siblings open faster (no full dwell) until all are closed. | below | ref-library → sidebar-flyout, warm-tooltips |
 | **Safe triangle** (menu aim, pointer grace area) | While the pointer travels from the trigger to the open submenu, an invisible triangle keeps the submenu open and stops items crossed on the way from stealing hover. | below | ref-library → sidebar-flyout |
 | **Warm tooltips** | First tooltip waits; the next ones appear almost instantly while the pointer or focus hops between triggers; cools after a pause. | below | ref-library → warm-tooltips |
-| **Grow from trigger** | Overlay scales/fades out of the element that opened it and shrinks back into it. | motion.md | |
-| **Asymmetric timing** | Close faster than open (open 200–280 ms ease-out, close 120–180 ms ease-in). | motion.md | |
-| **Undo toast** | Every action ends in a toast; reversible ones carry Undo. | feedback.md | |
-| **Change highlight** | Values an action changed flash briefly. | feedback.md | |
-| **Inline confirm** | Destructive control turns into its own confirm state, then Undo toast. | feedback.md | |
-| **Flip** | Popover opens upward when there's no room below; always upward from a bottom bar. | overlays.md | |
-| **Quick-create** | Picker ends with "Create '<query>'". | overlays.md | |
-| **Floating island** | Bulk actions in a pill floating at the bottom center. | motion.md, overlays.md | |
-| **Editable at rest** | Editable value shows container + pencil before hover; container reacts on hover. | affordance.md | |
-| **Sibling switcher** | Chevron by the title opens a searchable list of sibling items (GitHub-style). | affordance.md | |
+| **Grow from trigger** | Overlay scales/fades out of the element that opened it and shrinks back into it. | motion.md | ref-library → popover-picker |
+| **Asymmetric timing** | Close faster than open (open 200–280 ms ease-out, close 120–180 ms ease-in). | motion.md | ref-library → popover-picker |
+| **Undo toast** | Every action ends in a toast; reversible ones carry Undo. | feedback.md | ref-library → undo-toast |
+| **Toast stack** | Toasts stack into a deck (newest in front, older ones peek out smaller), fan out on hover, swipe down to dismiss. | feedback.md | ref-library → toast-stack |
+| **Status toast** | An async action reports in one toast: "Saving…" → success or error (rolled back). | feedback.md | ref-library → toast-stack, floating-island |
+| **Change highlight** | Values an action changed flash briefly. | feedback.md | ref-library → undo-toast |
+| **Inline confirm** | Destructive control turns into its own confirm state, then Undo toast. | feedback.md | ref-library → undo-toast |
+| **Flip** | Popover opens upward when there's no room below; always upward from a bottom bar. | overlays.md | ref-library → popover-picker |
+| **Quick-create** | Picker ends with "Create '<query>'". | overlays.md | ref-library → popover-picker |
+| **Floating island** | Bulk actions in a pill floating at the bottom center. | motion.md, overlays.md | ref-library → floating-island |
+| **Editable at rest** | Editable value shows container + pencil before hover; container reacts on hover. | affordance.md | ref-library → editable-at-rest |
+| **Sibling switcher** | Chevron by the title opens a searchable list of sibling items (GitHub-style). | affordance.md | ref-library → sibling-switcher |
 | **Hover reveal** | Legends and captions shown on hover/expand, not permanently. | density.md | |
-| **Concentric corners** | Inner radius = outer radius − padding. | consistency.md | |
+| **Concentric corners** | Inner radius = outer radius − padding. | consistency.md | ref-library → squircle |
+| **Squircle** (continuous corners) | Corners ease into the radius (corner smoothing ~60%) instead of a border-radius arc; native `corner-shape: squircle`, SVG fallback. | consistency.md | ref-library → squircle |
 
 ## Hover intent
 

@@ -67,4 +67,21 @@ for dir in "$LIB"/components/*/; do
   fi
 done
 
+# shared blocks: an entry may carry a copy of another entry's core (demos stay self-contained).
+# Copies are fenced by the same marker lines as the source and must match it byte for byte.
+src="$LIB/components/toast-stack/demo.html"
+if [ -f "$src" ]; then
+  block() { sed -n "\#$2#,\#$3#p" "$1"; }
+  for d in "$LIB"/components/*/demo.html; do
+    [ "$d" = "$src" ] && continue
+    grep -q -- '--- toaster' "$d" || continue
+    n=$(basename "$(dirname "$d")")
+    if [ "$(block "$d" '/\* --- toaster styles' 'end toaster styles')" = "$(block "$src" '/\* --- toaster styles' 'end toaster styles')" ] \
+       && [ "$(block "$d" '// --- toaster' '// --- end toaster')" = "$(block "$src" '// --- toaster' '// --- end toaster')" ] \
+       && [ -n "$(block "$d" '// --- toaster' '// --- end toaster')" ]; then
+      pass "$n: toaster copy matches toast-stack"
+    else fail "$n: toaster copy differs from toast-stack (re-copy both marked blocks)"; fi
+  done
+fi
+
 [ "$fails" -eq 0 ] || { echo "$fails check(s) failed"; exit 1; }

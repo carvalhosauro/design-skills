@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<!--
+  ref-library · editable-at-rest
+  Editable values look editable before you hover them: a soft container and a pencil are
+  visible at rest; hover strengthens the container. Click or Enter edits in place with the value
+  selected; Enter or blur saves, Esc cancels; the saved value flashes.
+  Origin: the user's own house rules (ui-taste affordance.md), re-implemented in plain JS.
+  Reusable logic: PATTERN CORE section.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>editable-at-rest</title>
+<style>
+  :root { --bg: #f6f6f4; --surface: #fff; --line: #e2e0da; --text: #1d1d1b; --muted: #6b6a64; --accent: #3b5bdb;
+          --rest: rgba(0, 0, 0, .035); --hover: rgba(0, 0, 0, .07); --flash: #d3f9d8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 48px; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; max-width: 620px; }
+  .card { max-width: 460px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 16px; }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; border-top: 1px solid var(--line); }
+  .line:first-child { border-top: 0; }
+  .label { color: var(--muted); }
+
+  /* at rest: container + pencil already visible */
+  .editable { display: inline-flex; align-items: center; gap: 8px; min-width: 120px; height: 34px; padding: 0 10px; border-radius: 8px;
+              background: var(--rest); box-shadow: inset 0 0 0 1px transparent; cursor: text; justify-content: space-between;
+              transition: background-color 120ms, box-shadow 120ms; }
+  .editable:hover { background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
+  .editable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .editable .value { font-variant-numeric: tabular-nums; }
+  .editable [data-pencil] { width: 14px; height: 14px; opacity: .55; flex: none; stroke: currentColor; fill: none; stroke-width: 2; transition: opacity 120ms; }
+  .editable:hover [data-pencil] { opacity: .9; }
+  .editable.saved { animation: saved var(--saved-ms, 1200ms) ease-out; }
+  @keyframes saved { from { background: var(--flash); } to { background: var(--rest); } }
+  .editable input { width: 100%; height: 100%; border: 0; background: transparent; font: inherit; color: inherit; outline: none; padding: 0;
+                    font-variant-numeric: tabular-nums; }
+  .editable.editing { background: var(--surface); box-shadow: inset 0 0 0 2px var(--accent); cursor: auto; }
+  .editable.invalid { box-shadow: inset 0 0 0 2px #e03131; }
+  .editable.rejected { animation: rejected 600ms ease-out; }
+  @keyframes rejected { 0%, 60% { box-shadow: inset 0 0 0 2px #e03131; } 100% { box-shadow: inset 0 0 0 1px transparent; } }
+  .hint { margin-top: 16px; color: var(--muted); font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) { .editable.saved { animation: none; } }
+</style>
+</head>
+<body>
+  <h1>Editable at rest</h1>
+  <p class="lead">You can tell these values are editable without hovering: each sits in a soft container with a pencil.
+    Click or press Enter to edit. Enter or clicking away saves, Esc cancels.</p>
+  <div class="card">
+    <div class="line"><span class="label">Name</span><span class="editable" data-field="name" data-kind="text" tabindex="0" role="button">Flat white</span></div>
+    <div class="line"><span class="label">Price</span><span class="editable" data-field="price" data-kind="money" tabindex="0" role="button">4.20</span></div>
+    <div class="line"><span class="label">Stock</span><span class="editable" data-field="stock" data-kind="int" tabindex="0" role="button">36</span></div>
+  </div>
+  <p class="hint">Price accepts 12.5 or 12,50; stock must be a whole number.</p>
+
+<script>
+// === CONSTANTS ===
+const SAVE_FLASH_MS = 1200;  // saved value flashes this long
+
+// === PATTERN CORE ===
+const PENCIL = '<svg data-pencil viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>';
+
+/**
+ * Make `el` editable in place. `parse(text)` returns { ok, value } and `format(value)` the
+ * display text. Click / Enter / Space / F2 edit with the text selected.
+ * - Enter commits (invalid → stays open, red ring) and returns focus to the value.
+ * - Esc cancels and returns focus to the value.
+ * - Blur (Tab, clicking elsewhere) commits a valid value, or discards an invalid one with a short
+ *   "rejected" flash, and leaves focus wherever the user sent it.
+ * The value is always rendered as text, never as HTML.
+ */
+function makeEditable(el, { parse = (t) => ({ ok: t.trim() !== '', value: t.trim() }), format = String, onSave = () => {} } = {}) {
+  let value = parse(el.textContent).value;
+  const label = el.getAttribute('aria-label') || 'Value';
+  const show = () => {
+    const span = document.createElement('span');
+    span.className = 'value'; span.textContent = format(value);
+    el.replaceChildren(span); el.insertAdjacentHTML('beforeend', PENCIL); // static icon markup only
+    el.setAttribute('aria-label', `${label}: ${format(value)}, edit`);
+  };
+  const pulse = (cls, ms) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
+
+  function edit() {
+    if (el.classList.contains('editing')) return;
+    el.classList.add('editing'); el.removeAttribute('role'); el.tabIndex = -1;
+    const input = document.createElement('input');
+    input.type = 'text'; input.autocomplete = 'off'; input.setAttribute('aria-label', label);
+    input.value = format(value);
+    el.replaceChildren(input); input.focus(); input.select();
+    let done = false;
+    const close = (refocus) => {
+      done = true;
+      el.classList.remove('editing', 'invalid'); el.setAttribute('role', 'button'); el.tabIndex = 0;
+      show(); if (refocus) el.focus({ preventScroll: true });
+    };
+    const commit = (refocus) => {
+      if (done) return;
+      const r = parse(input.value);
+      if (!r.ok) {
+        if (refocus) { el.classList.add('invalid'); return; }     // Enter: stay and fix it
+        close(false); pulse('rejected', SAVE_FLASH_MS / 2); return; // blur: discard, don't steal focus
+      }
+      const changed = r.value !== value; value = r.value;
+      close(refocus);
+      if (changed) { onSave(value); pulse('saved', SAVE_FLASH_MS); }
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation(); // Enter would bubble to `el` and reopen the editor
+      if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+      if (e.key === 'Escape') { e.preventDefault(); if (!done) close(true); }
+    });
+    input.addEventListener('input', () => el.classList.remove('invalid'));
+    input.addEventListener('blur', () => commit(false));
+  }
+
+  el.addEventListener('click', edit);
+  el.addEventListener('keydown', (e) => {
+    if (!el.classList.contains('editing') && ['Enter', ' ', 'F2'].includes(e.key)) { e.preventDefault(); edit(); }
+  });
+  show();
+  return { get value() { return value; } };
+}
+
+// === DEMO ===
+document.documentElement.style.setProperty('--saved-ms', `${SAVE_FLASH_MS}ms`);
+const parsers = {
+  text: { parse: (t) => ({ ok: t.trim() !== '', value: t.trim() }), format: String },
+  money: { parse: (t) => { const n = Number(t.trim().replace(',', '.')); return { ok: t.trim() !== '' && Number.isFinite(n) && n >= 0, value: Math.round(n * 100) / 100 }; },
+           format: (v) => Number(v).toFixed(2) },
+  int: { parse: (t) => { const v = t.trim(); const n = Number(v); return { ok: /^\d+$/.test(v) && Number.isSafeInteger(n), value: n }; }, format: String },
+};
+document.querySelectorAll('[data-field]').forEach((el) => {
+  el.setAttribute('aria-label', el.closest('.line').querySelector('.label').textContent);
+  makeEditable(el, parsers[el.dataset.kind]);
+});
+</script>
+</body>
+</html>
