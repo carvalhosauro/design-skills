@@ -17,6 +17,20 @@ pointer crosses the toolbar on its way somewhere else. Long, and reading the too
 at a time costs half a second per button. Warm switching gives both: patience for the first
 tooltip, speed for the rest. Same idea as the flyout warm switch (see `sidebar-flyout`).
 
+## Libraries
+
+Use one of these when the project's stack fits; port this entry only when none does.
+
+- **Radix Tooltip**: `Tooltip.Provider` with `delayDuration` (warm-up) and
+  `skipDelayDuration` (how long the next tooltip stays instant).
+- **React Aria** `TooltipTrigger`: a global warm-up / cool-down timer shared by all tooltips,
+  built in.
+- **Floating UI** (React): `FloatingDelayGroup` around tooltips using `useHover` + `useDelayGroup`.
+- **Base UI Tooltip**: `Tooltip.Provider` with a shared delay.
+
+Set the library's delays to this entry's constants; check that crossing a non-trigger between
+two triggers doesn't restart the warm-up (see Pitfalls).
+
 ## Constants
 
 | Constant | Value | Meaning |
