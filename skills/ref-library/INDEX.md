@@ -8,6 +8,8 @@
 | warm tooltips | tooltip group, instant tooltips, tooltip warm-up | First tooltip waits; the next ones appear almost instantly while the pointer hops between triggers; cools after a pause. | `components/warm-tooltips` |
 | squircle | continuous corners, G2 corners, corner smoothing, superellipse | Corners that ease into the radius instead of a border-radius arc; native `corner-shape` with an SVG fallback. | `components/squircle` |
 | concentric corners | nested radius, inner radius | Inner radius = outer radius − padding, so nested curves stay parallel. | `components/squircle` (NOTES § What) |
+| toast stack | stacked toasts, Sonner-style toasts, toast deck, notification stack | Toasts stack into a deck (newest in front, older ones peek out smaller), fan out on hover, swipe down to dismiss; timers pause on hover, focus and hidden tab. | `components/toast-stack` |
+| status toast | promise toast, loading toast, success/error toast, action feedback | One toast follows an async action: "Saving…" spinner, then success or error (errors announce assertively). | `components/toast-stack` (NOTES § Behavior) · `components/floating-island` |
 | undo toast | undo, snackbar with undo | Every action ends in a toast; reversible ones carry Undo and Ctrl/Cmd+Z. | `components/undo-toast` |
 | inline confirm | two-step delete, confirm in place | A destructive button becomes its own confirmation instead of a modal; disarms on its own. | `components/undo-toast` (NOTES § Behavior) |
 | change highlight | flash changed, highlight on change | Whatever an action or undo changed flashes briefly. | `components/undo-toast` |
