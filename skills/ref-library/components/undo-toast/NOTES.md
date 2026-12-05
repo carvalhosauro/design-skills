@@ -29,7 +29,9 @@ do?" without reading.
 | `HIGHLIGHT_MS` | 1200 ms | changed rows flash this long, then fade |
 | `MAX_TOASTS` | 3 | older toasts are dropped beyond this |
 
-Toast motion follows asymmetric timing: in 240 ms ease-out, out 160 ms ease-in.
+The toasts come from `toast-stack` (a copy of its toaster sits between the `--- toaster`
+markers): they stack into a deck, fan out on hover, swipe down to dismiss, and use its motion
+and stacking constants. This entry adds the undo stack, inline confirm and highlight on top.
 
 ## Behavior
 
@@ -39,8 +41,8 @@ Toast motion follows asymmetric timing: in 240 ms ease-out, out 160 ms ease-in.
    restored, and hides its toast. The view must call `onGone` whenever a toast leaves (expired,
    trimmed, undone): from then on its action can't be undone. If focus was on the toast, it moves
    to the restored item.
-3. The toast timer pauses while the toast is hovered **or** has focus (one paused state fed by
-   both inputs) and resumes only when neither holds.
+3. Timers pause while the deck is hovered **or** has focus, or the tab is hidden (one paused
+   state, handled by the toaster), and resume only when none holds.
 4. Inline confirm: first activation arms the button (label and color change). Second activation
    within `CONFIRM_MS` confirms. Timeout, blur or Esc disarm it. The confirmed delete then goes
    through `perform`, so it gets a toast with Undo too.
@@ -52,8 +54,8 @@ Toast motion follows asymmetric timing: in 240 ms ease-out, out 160 ms ease-in.
 - Ctrl/Cmd+Z undoes the latest action unless focus is in a text field, select or
   contenteditable (there it's the field's own undo).
 - Deleting by keyboard moves focus to the neighbouring row.
-- The toast region is `role="status"`, `aria-live="polite"`: screen readers hear the label.
-- Tab reaches the Undo button; focusing it pauses the timer.
+- Each toast is `role="status"`, `aria-live="polite"`: screen readers hear the label.
+- Tab (or Alt+T) reaches the Undo button; focusing it pauses the timers.
 - Inline confirm works with Enter/Space twice; Esc disarms.
 
 ## Pitfalls

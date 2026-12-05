@@ -34,10 +34,15 @@ grid of cards or a calendar.
    numbers), and makes it `inert` while hidden so Tab skips it. While leaving it keeps the last
    label, so the text doesn't flash "0 selected" on the way out.
 4. An action applies to the selection, the table re-renders, then the selection clears and the
-   island leaves; if focus was in the island it moves to the table. Destructive bulk actions
-   need `undo-toast` (or an inline confirm): the demo's Delete is immediate only to stay short.
+   island leaves; if focus was in the island it moves to the table.
 5. Esc clears the selection, unless another overlay already handled it (`defaultPrevented`): a
    menu or dialog open over the table closes first, the selection stays.
+6. **Status toast:** the action is applied optimistically and its request runs behind a
+   `toast-stack` promise toast: "Marking 2 orders done…" → "2 orders marked done", or an
+   error toast (`role="alert"`) that says the change was rolled back. Each action returns a
+   **relative** revert (un-mark the rows it marked, remove the copies it made, put deleted rows
+   back at their indexes), so a failure or an Undo only rolls back its own change.
+   Delete's success toast carries Undo.
 
 ## Keyboard & touch
 
@@ -56,6 +61,10 @@ grid of cards or a calendar.
 - Count changing width as it grows (1 → 10 → 100): tabular numbers and a min-width.
 - Selection surviving a delete/filter with ids that no longer exist (`setIds` prunes them).
 - Keeping the island focusable while hidden.
+- A bulk action with no result feedback: the island leaves and nothing says whether it worked.
+- Reverting a failed request with a snapshot of the whole table: it also wipes changes made
+  while the request ran. Revert only what this action changed.
+- Toasts and island both at the bottom on phones: lift the toaster above the island.
 
 ## Porting notes
 
