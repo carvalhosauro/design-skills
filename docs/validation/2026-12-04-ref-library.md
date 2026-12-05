@@ -139,3 +139,17 @@ Full run: 113/113 Playwright cases and the 5 bash suites green.
   `corner-shape` with the plain radius.
 
 Full run: 114/114 Playwright cases and the 5 bash suites green.
+
+## Libraries before porting
+
+Every entry's NOTES.md now has a `## Libraries` section listing what to use instead per stack,
+or "None known". The ref-library procedure has a new step 2, "Library first", and ui-taste's
+patterns.md points to it. `tests/ref-library.test.sh` fails when an entry has no such section.
+Red-path fixtures cover a missing section (fails) and "None known" (passes).
+
+Names checked on the web before citing:
+- Floating UI `useHover` `restMs` / `safePolygon` / `FloatingDelayGroup`;
+- the Sonner ports (vue-sonner, svelte-sonner, solid-sonner, ngx-sonner);
+- figma-squircle `getSvgPath` and @squircle-js/react;
+- Zag.js `@zag-js/editable` and Ark UI Editable;
+- Radix Tooltip `delayDuration` / `skipDelayDuration` and the React Aria tooltip warm-up/cool-down.

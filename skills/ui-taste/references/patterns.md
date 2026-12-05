@@ -5,7 +5,9 @@ without asking me to explain it. When you build one of these on your own, use th
 hand-over so we share the vocabulary.
 
 **Example** names a working implementation in the `ref-library` skill (`components/<entry>`):
-read its NOTES.md and demo.html and port it, keeping the constants.
+read its NOTES.md first. If NOTES § Libraries lists a library that fits the project's stack
+(Sonner for toasts, Floating UI for placement…), use the library, configured with the entry's
+constants; otherwise port the demo, keeping the constants.
 
 | Name | What it is | Details | Example |
 |---|---|---|---|
