@@ -21,9 +21,14 @@
   .crumb { color: var(--muted); margin-bottom: 6px; }
   .head { position: relative; display: flex; align-items: center; gap: 6px; }
   h1 { font-size: 24px; margin: 0; font-variant-numeric: tabular-nums; }
-  .switcher { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); display: grid; place-items: center; }
-  .switcher:hover, .switcher[aria-expanded="true"] { background: rgba(0, 0, 0, .06); color: var(--text); }
-  .switcher svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+  /* the whole title is the trigger: name + chevron in one button */
+  .switcher { display: inline-flex; align-items: center; gap: 6px; margin-left: -8px; padding: 2px 6px 2px 8px; border: 0; border-radius: 10px;
+              background: transparent; color: inherit; font: inherit; letter-spacing: inherit; }
+  .switcher:hover, .switcher[aria-expanded="true"] { background: rgba(0, 0, 0, .06); }
+  .switcher svg { width: 18px; height: 18px; stroke: var(--muted); fill: none; stroke-width: 2; transition: transform 150ms; }
+  .switcher:hover svg, .switcher[aria-expanded="true"] svg { stroke: var(--text); }
+  .switcher[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .keys { margin-left: 12px; color: var(--muted); font-size: 12px; }
   kbd { font: 11px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
   .body { margin-top: 20px; max-width: 620px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
@@ -49,9 +54,9 @@
 <body>
   <div class="crumb">Orders /</div>
   <div class="head">
-    <h1 data-title></h1>
-    <button class="switcher" data-switcher aria-haspopup="listbox" aria-expanded="false" aria-label="Switch order">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+    <h1><button class="switcher" data-switcher aria-haspopup="listbox" aria-expanded="false">
+      <span data-title></span><span class="sr-only">, switch order</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></h1>
     <span class="keys"><kbd>[</kbd> <kbd>]</kbd> previous / next</span>
     <div class="siblings" data-siblings>
       <input type="text" role="combobox" aria-autocomplete="list" aria-controls="siblist" placeholder="Find an order…" aria-label="Find an order">
@@ -103,7 +108,7 @@ function createSwitcher(nav, { button, panel, input, render }) {
   function open() {
     input.value = ''; active = Math.max(0, nav.filter('').findIndex((o) => o.id === nav.current));
     refresh();
-    // grow from the chevron: align the panel under it, origin at its centre
+    // grow from the trigger (title + chevron): align the panel under it, origin at its centre
     panel.style.left = `${button.offsetLeft}px`;
     panel.style.transformOrigin = `${button.offsetWidth / 2}px 0`;
     panel.classList.add('show'); button.setAttribute('aria-expanded', 'true'); input.focus();
