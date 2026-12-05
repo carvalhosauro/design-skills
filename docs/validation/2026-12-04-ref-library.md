@@ -123,3 +123,19 @@ island ignoring an Esc another overlay already handled) and the 5 bash suites gr
   (`tests/ref-library.test.sh`, plus red-path fixtures in `tests/guards.test.sh`).
 
 Full run: 113/113 Playwright cases and the 5 bash suites green.
+
+## Squircle: native and fallback draw one shape
+
+- **What the user saw:** with "Force SVG fallback" checked, the squircle samples looked like G1.
+- **Cause:** the fallback was right. Figma's smoothing keeps the G1 arc at the diagonal, so at
+  the same radius it is subtle. The native path was what diverged: it used
+  `corner-shape: squircle` on the design radius, which is `superellipse(2)`, a much squarer
+  curve (about half as deep at the diagonal).
+- **Fix:** the native path now scales the radius by (1 + s) and uses `superellipse(k)` fitted
+  to Figma's diagonal point (k ≈ 1.78 at s = 0.6). Analytically it stays within ~1.7% of r
+  of Figma's curve.
+- **New case:** the corner pixels of the native and fallback renders must match at r = 16, 28
+  and 40. The old code differed by 39 px. The case compares pixels because browsers hit-test
+  `corner-shape` with the plain radius.
+
+Full run: 114/114 Playwright cases and the 5 bash suites green.

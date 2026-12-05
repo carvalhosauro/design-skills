@@ -23,10 +23,12 @@ DS's smallest radius).
 
 ## Squircle corners
 
-Prefer continuous (G2) corners on cards, sheets, avatars and buttons: `corner-shape: squircle`
-next to the DS `border-radius` (natively it keeps borders and shadows), with an SVG `clip-path`
-fallback where it isn't supported (the fallback clips outer shadows and borders: use inset ones). Corner smoothing **~60%**. Apply it to nested surfaces too, with
-concentric radii. Working code: ref-library → squircle.
+Prefer continuous (G2) corners on cards, sheets, avatars and buttons, with corner smoothing
+**~60%** (Figma's construction). Natively: `corner-shape: superellipse(1.78)` with the radius
+× 1.6, which draws Figma's 60% curve and keeps borders and shadows. Plain `corner-shape: squircle`
+on the DS radius is a much squarer, different shape. Where `corner-shape` isn't supported, use an
+SVG `clip-path` fallback of the same curve (it clips outer shadows and borders: use inset ones).
+Apply it to nested surfaces too, with concentric radii. Working code: ref-library → squircle.
 
 - Why: plain border-radius arcs show a visible "break" where the straight edge meets the curve;
   the user compares G1 and G2 corners side by side in their canvas.
