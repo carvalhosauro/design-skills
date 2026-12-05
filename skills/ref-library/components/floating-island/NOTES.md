@@ -36,7 +36,8 @@ grid of cards or a calendar.
 4. An action applies to the selection, the table re-renders, then the selection clears and the
    island leaves; if focus was in the island it moves to the table. Destructive bulk actions
    need `undo-toast` (or an inline confirm): the demo's Delete is immediate only to stay short.
-5. Esc clears the selection.
+5. Esc clears the selection, unless another overlay already handled it (`defaultPrevented`): a
+   menu or dialog open over the table closes first, the selection stays.
 
 ## Keyboard & touch
 

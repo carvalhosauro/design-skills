@@ -95,5 +95,6 @@ case that failed before it (23 red; 3 already passed and stay as regressions):
 - **floating-island:** it fits a 360 px screen. Focus moves to the table after an action.
   Shift-ranges still work after a delete.
 
-Full run after the fixes: 86/86 Playwright cases (flyout 15, tooltips 9, squircle 6 + 3,
-batch 30, regressions 23) and the 5 bash suites green.
+Full run after the fixes: 88/88 Playwright cases (flyout 15, tooltips 9, squircle 6 + 3,
+batch 30, regressions 25: the last two pin the picker height cap in short windows and the
+island ignoring an Esc another overlay already handled) and the 5 bash suites green.

@@ -61,6 +61,8 @@ The option list scrolls vertically only.
 - `transform-origin` at the center: it "pops" instead of growing from the button.
 - Create row reachable only by mouse, or shown even when the exact name exists.
 - Horizontal scroll inside the list: truncate with ellipsis instead.
+- No room on either side (short window, bottom bar): cap the popover's height to the room on
+  the chosen side and let the list scroll; never let it cover the trigger.
 - Flipping by checking only "fits below?": compare with the room above, or it flips into an even
   smaller space.
 - Re-placing only on open: filtering shrinks the list and a flipped popover detaches from its

@@ -138,7 +138,8 @@ island.addEventListener('click', (e) => {
   if (a === 'delete') data = data.filter((d) => !ids.includes(d.id));
   selection.setIds(data.map((d) => d.id)); render(); selection.clear(); // render first, so focus lands on live rows
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selection.size()) selection.clear(); });
+// Esc clears only if nothing else handled it (menus/dialogs call preventDefault on their Esc)
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && selection.size()) selection.clear(); });
 render(); syncIsland(island, 0);
 </script>
 </body>

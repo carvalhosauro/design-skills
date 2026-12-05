@@ -37,7 +37,9 @@
   .popover.show { opacity: 1; transform: none; visibility: visible;
                   transition: opacity var(--d-in) var(--e-out), transform var(--d-in) var(--e-out), visibility 0s; }
   .popover input { width: 100%; height: 34px; border: 0; border-bottom: 1px solid var(--line); padding: 0 8px; font: inherit; outline: none; margin-bottom: 4px; }
-  .opts { max-height: 220px; overflow-y: auto; overflow-x: hidden; }
+  .popover { display: flex; flex-direction: column; }
+  .popover input { flex: none; }
+  .opts { max-height: 220px; min-height: 0; flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; }
   [role="option"] { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 7px; cursor: pointer;
                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   [role="option"][aria-selected="true"] { background: var(--accent-soft); }
@@ -78,12 +80,17 @@ const CLOSE_MS = 150;       // shrink-out duration (ease-in), faster than open
  */
 function placePopover(pop, trigger, { preferTop = false } = {}) {
   const t = trigger.getBoundingClientRect();
-  const h = pop.offsetHeight, w = pop.offsetWidth;
+  pop.style.maxHeight = ''; // measure the natural height first
+  const natural = pop.offsetHeight, w = pop.offsetWidth;
   const below = innerHeight - t.bottom - GAP_PX - EDGE_PX, above = t.top - GAP_PX - EDGE_PX;
-  const side = preferTop || (h > below && above > below) ? 'top' : 'bottom';
+  const side = preferTop || (natural > below && above > below) ? 'top' : 'bottom';
+  // not enough room on the chosen side: cap the height and let the list scroll
+  const room = side === 'top' ? above : below;
+  if (natural > room) pop.style.maxHeight = `${Math.max(0, room)}px`;
+  const h = pop.offsetHeight;
   const left = Math.min(Math.max(EDGE_PX, t.left), innerWidth - w - EDGE_PX);
   const top = side === 'bottom' ? t.bottom + GAP_PX : t.top - GAP_PX - h;
-  pop.style.left = `${left}px`; pop.style.top = `${Math.max(EDGE_PX, top)}px`;
+  pop.style.left = `${left}px`; pop.style.top = `${top}px`;
   const ox = Math.min(Math.max(0, t.left + t.width / 2 - left), w);
   pop.style.transformOrigin = `${ox}px ${side === 'bottom' ? 0 : h}px`;
   pop.dataset.side = side;
