@@ -29,9 +29,14 @@ changes the shape, not the token.
 
 ## Behavior
 
-1. **Native first:** where `CSS.supports('corner-shape', 'squircle')`, set
-   `corner-shape: squircle` next to the existing `border-radius`. Borders, shadows, outlines
-   and backgrounds all follow the shape. Nothing else to do.
+1. **Native first:** where `CSS.supports('corner-shape', 'squircle')`, use
+   `corner-shape: superellipse(k)` with the radius scaled to `(1 + smoothing) × r`
+   (`nativeCorner`). Figma's corner spreads over that distance and keeps G1's arc at the
+   diagonal, so `k` is the exponent that passes through the same diagonal point:
+   `k = log2(ln 2 / −ln(1 − (1 − 1/√2) / (1 + s)))`, ≈ 1.78 for s = 0.6. The result deviates
+   from Figma's curve by at most ~1.7% of r (under 1 px at usual radii). When the radius has no
+   room for the spread, smoothing shrinks exactly as in `cornerParams`. Borders, shadows,
+   outlines and backgrounds all follow the shape.
 2. **Fallback:** build an SVG path with `squirclePath(0, 0, w, h, radius, SMOOTHING)` and set it
    as `clip-path: path("…")`. A `ResizeObserver` redraws it when the element's size changes.
 3. **Geometry** (`cornerParams`): Figma's construction. Each corner is bezier → circular arc →
@@ -51,9 +56,15 @@ outline on a wrapper.
 - **`clip-path` clips everything outside the path:** box-shadow, outline, borders drawn
   outside. Put the shadow on a wrapper (`filter: drop-shadow(...)` on the parent) or prefer the
   native path.
-- **Native `corner-shape: squircle` is a superellipse, not Figma's smoothing.** It looks a bit
-  tighter at the same radius. If it must match a Figma file exactly, bump the radius a little or
-  use the path. Don't mix both on the same screen.
+- **`corner-shape: squircle` on the design radius is not Figma's smoothing.** It's
+  `superellipse(2)` over r: a much squarer corner (about half as deep at the diagonal). Next to a
+  clip-path fallback, the same component changes shape between browsers. Convert with
+  `nativeCorner` so both paths draw one shape.
+- **Expecting a dramatic change:** Figma smoothing at the same radius is subtle by design (the
+  arc at the diagonal is unchanged; only the lead-in is longer). It shows on large radii and on
+  big surfaces (cards, sheets, app icons), not on 8 px buttons.
+- **Testing the shape with hit tests:** browsers hit-test `corner-shape` with the plain radius.
+  Compare pixels.
 - **Fallback sizing:** read the size with `offsetWidth/offsetHeight`, not
   `getBoundingClientRect` (ancestor transforms such as a popover's scale-in would shrink the
   path permanently), resolve `%` radii against the element (a 50% avatar is not 50 px), and
@@ -67,8 +78,9 @@ outline on a wrapper.
 
 ## Porting notes
 
-- **CSS-only projects:** `corner-shape: squircle` behind `@supports`, and leave
-  `border-radius` as the fallback. That's often enough.
+- **CSS-only projects:** behind `@supports (corner-shape: squircle)`, set
+  `border-radius: calc(r × 1.6)` and `corner-shape: superellipse(1.78)` (smoothing 0.6); leave
+  the plain `border-radius` as the fallback.
 - **React:** a `useSquircle(ref, { smoothing })` hook wrapping `applySquircle` in an effect,
   returning its cleanup. The `figma-squircle` package implements the same geometry if adding a
   dependency is fine.

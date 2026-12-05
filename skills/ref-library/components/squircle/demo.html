@@ -45,7 +45,6 @@
   /* concentric: inner radius = outer radius − padding */
   .nest { width: 220px; padding: var(--pad); border-radius: var(--r-card); background: #e9ecef; }
   .nest > div { height: 120px; border-radius: calc(var(--r-card) - var(--pad)); background: var(--surface); }
-  .g2 [data-squircle] { corner-shape: squircle; }
 </style>
 </head>
 <body>
@@ -137,28 +136,45 @@ function squirclePath(x, y, w, h, radius, smoothing) {
 const supportsCornerShape = () => typeof CSS !== 'undefined' && CSS.supports('corner-shape', 'squircle');
 
 /** The element's corner radius in px; percentages resolve against its shorter side. */
-function radiusPx(el, w, h) {
-  const raw = getComputedStyle(el).borderTopLeftRadius.split(' ')[0];
+function radiusPx(el, w, h, raw = getComputedStyle(el).borderTopLeftRadius.split(' ')[0]) {
   const n = parseFloat(raw) || 0;
   return raw.endsWith('%') ? (n / 100) * Math.min(w, h) : n;
 }
 
 /**
- * Give `el` squircle corners. Native: `corner-shape: squircle` on top of its border-radius
- * (keeps borders, shadows, outlines). Fallback: clip-path from squirclePath, kept in sync
- * with the element's layout size (offsetWidth/Height: unaffected by ancestor transforms) and
- * re-reading the radius each time. The fallback clips anything drawn outside the box: use inset
- * borders/rings and put shadows on a wrapper. Returns a cleanup function.
+ * Native equivalent of Figma's smoothing. `corner-shape: squircle` alone is a much squarer curve
+ * than Figma's at the same radius. Figma's corner spreads over (1 + s)·r and keeps G1's arc at
+ * the diagonal, so: radius × (1 + s), and the superellipse exponent that passes through that
+ * same diagonal point. s = 0 gives superellipse(1), a plain arc.
+ */
+function nativeCorner(smoothing) {
+  const n = Math.LN2 / -Math.log(1 - (1 - Math.SQRT1_2) / (1 + smoothing)); // exponent of |x|^n + |y|^n = 1
+  return { scale: 1 + smoothing, k: Math.log2(n) };                          // corner-shape: superellipse(k) = exponent 2^k
+}
+
+/**
+ * Give `el` squircle corners, the same shape in both paths. Native: `corner-shape:
+ * superellipse(k)` with the radius scaled by nativeCorner (keeps borders, shadows, outlines).
+ * Fallback: clip-path from squirclePath, which clips anything drawn outside the box (use inset
+ * rings, shadows on a wrapper). Both follow the element's layout size (offsetWidth/Height:
+ * unaffected by ancestor transforms) and resolve % radii. Returns a cleanup function.
  */
 function applySquircle(el, { smoothing = SMOOTHING, force = false } = {}) {
-  if (supportsCornerShape() && !force) { el.style.cornerShape = 'squircle'; return () => { el.style.cornerShape = ''; }; }
+  const raw = getComputedStyle(el).borderTopLeftRadius.split(' ')[0]; // the design-system radius
+  const native = supportsCornerShape() && !force;
   const draw = () => {
-    const w = el.offsetWidth, h = el.offsetHeight;
-    el.style.clipPath = `path("${squirclePath(0, 0, w, h, radiusPx(el, w, h), smoothing)}")`;
+    const w = el.offsetWidth, h = el.offsetHeight, r = radiusPx(el, w, h, raw);
+    if (native) {
+      // same budget as cornerParams: no room for the full spread → less smoothing, like Figma
+      const budget = Math.min(w, h) / 2, rr = Math.min(r, budget);
+      const { scale, k } = nativeCorner(rr > 0 ? Math.max(0, Math.min(smoothing, budget / rr - 1)) : 0);
+      el.style.borderRadius = `${rr * scale}px`;
+      el.style.cornerShape = `superellipse(${k.toFixed(3)})`;
+    } else el.style.clipPath = `path("${squirclePath(0, 0, w, h, r, smoothing)}")`;
   };
   const ro = new ResizeObserver(draw);
   ro.observe(el); draw();
-  return () => { ro.disconnect(); el.style.clipPath = ''; };
+  return () => { ro.disconnect(); el.style.clipPath = ''; el.style.cornerShape = ''; el.style.borderRadius = ''; };
 }
 
 // === DEMO ===
@@ -186,7 +202,6 @@ function applySamples() {
   const force = $('fallback').checked;
   const r = +$('uiRadius').value;
   document.documentElement.style.setProperty('--r-card', `${r}px`); $('uiOut').textContent = `${r} px`;
-  samples.classList.toggle('g2', !force);
   samples.querySelectorAll('[data-squircle]').forEach((el) =>
     cleanups.push(applySquircle(el, { smoothing: +$('smoothing').value, force })));
 }
