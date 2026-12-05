@@ -16,6 +16,17 @@ pointer. A floating island sits over the content and is always in the same place
 the thumb and eye end up after selecting. It also scales: the same island works for a table, a
 grid of cards or a calendar.
 
+## Libraries
+
+Use one of these when the project's stack fits; port this entry only when none does.
+
+- None known for the island itself: it's a fixed element plus the selection count (a few lines).
+- Selection: **TanStack Table** row selection (`getIsSomeRowsSelected`, `toggleAllRowsSelected`;
+  add Shift-range yourself or with a row-click handler).
+- Result toasts: **Sonner** `toast.promise()` (see `toast-stack`).
+- Enter/leave motion: CSS transitions are enough; Motion (`AnimatePresence`) if the project
+  already uses it.
+
 ## Constants
 
 | Constant | Value | Meaning |

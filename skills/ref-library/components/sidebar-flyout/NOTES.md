@@ -19,6 +19,20 @@ from a folder to its flyout crosses the folders below it. Adding plain delays al
 slow. These three together make the menu feel instant when you mean it and invisible when you
 don't.
 
+## Libraries
+
+Use one of these when the project's stack fits; port this entry only when none does.
+
+- **Floating UI** (`@floating-ui/react`): `useHover` with `restMs` (hover intent),
+  `handleClose: safePolygon()` (safe triangle), and `FloatingDelayGroup` (warm switch). Vanilla
+  `@floating-ui/dom` only positions; the hover logic is React-only, port the core instead.
+- **Radix UI / Base UI / React Aria** menus: submenus already ship a pointer grace area (safe
+  triangle) and keyboard handling. Use them for dropdown/context menus with submenus.
+- **Radix Navigation Menu**: hover-opened top-level navigation with a delay and skip-delay.
+
+Use this entry for the values (`DWELL_MS`, release delay, warm window) and as the checklist for
+what the library must still do: click pins, Esc returns focus, touch opens on tap.
+
 ## Constants
 
 | Constant | Value | Meaning |

@@ -18,6 +18,21 @@ Large radii on cards, sheets, avatars and app icons look slightly "pinched" with
 Continuous corners read as one smooth object. The comparison board in the user's design canvas
 puts both side by side and overlays them so the difference is visible.
 
+## Libraries
+
+Use one of these when the project's stack fits; port this entry only when none does.
+
+- **CSS** `corner-shape` (no library): native where supported. Use the radius × (1 + s) and
+  `superellipse(k)` conversion from this entry, not plain `corner-shape: squircle`.
+- **figma-squircle**: `getSvgPath()` builds the same Figma path for any framework (SVG,
+  canvas, clip-path).
+- **@squircle-js/react**: a `<Squircle cornerRadius cornerSmoothing>` component (clip-path
+  from figma-squircle).
+- **React Native:** `react-native-figma-squircle`. **iOS:** SwiftUI
+  `RoundedRectangle(cornerRadius:, style: .continuous)`.
+
+Both libraries clip with `clip-path`: the pitfalls about outer shadows and borders still apply.
+
 ## Constants
 
 | Constant | Value | Meaning |

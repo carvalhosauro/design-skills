@@ -20,11 +20,13 @@ agent can be told "use component X as reference for Y". Layout modeled on
 ### Claude Code (plugin)
 
 ```
-/plugin marketplace add ~/repo/me/design-skills
+/plugin marketplace add carvalhosauro/design-skills
 /plugin install design-skills@carvalhosauro
 ```
 
-Use the GitHub path instead of the local one once the repo is published. Plugin skills are
+Update later with `/plugin marketplace update carvalhosauro`. Working on the skills? Point the
+marketplace at your clone instead (`/plugin marketplace add ~/path/to/design-skills`) and run
+`/plugin update design-skills@carvalhosauro` after each change. Plugin skills are
 namespaced: `/design-skills:<skill>`. Claude also picks them up on its own when a request matches.
 
 ### claude.ai

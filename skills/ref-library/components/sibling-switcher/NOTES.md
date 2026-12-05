@@ -15,6 +15,14 @@ Going back to the list, finding the next item and opening it is three steps for 
 dozens of times in a row (reviewing orders, triaging tickets). GitHub's repo/branch switcher
 does the same next to the title.
 
+## Libraries
+
+Use one of these when the project's stack fits; port this entry only when none does.
+
+- None known for the whole pattern. Build it from a combobox in a popover:
+  **Radix Popover + cmdk** (shadcn/ui Combobox), **Headless UI Combobox**, **React Aria
+  ComboBox** or **Zag.js combobox**. Add the `[` `]` shortcuts and the guard from this entry.
+
 ## Constants
 
 | Constant | Value | Meaning |

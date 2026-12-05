@@ -63,7 +63,7 @@ reflib() { # reflib <dir>: valid ref-library fixture with one entry
   mkdir -p "$c"
   printf '| Name | Aliases | What it is | Entry |\n|---|---|---|---|\n| demo | d | x | `components/demo-entry` |\n' > "$1/skills/ref-library/INDEX.md"
   printf '<script>\n// === CONSTANTS ===\nconst FOO_MS = 1;\n// === PATTERN CORE ===\n// === DEMO ===\n</script>\n' > "$c/demo.html"
-  printf '## Constants\n\n| Constant | Value |\n|---|---|\n| `FOO_MS` | 1 |\n' > "$c/NOTES.md"
+  printf '## Libraries\n\n- somelib\n\n## Constants\n\n| Constant | Value |\n|---|---|\n| `FOO_MS` | 1 |\n' > "$c/NOTES.md"
 }
 expect_rl() { # expect_rl <name> <dir> <0|1> [substring]
   local out rc; out=$(bash "$RL" "$2" 2>&1); rc=$?
@@ -107,6 +107,11 @@ toastfix() { # toastfix <dir>: fixture with a toast-stack source and a demo-entr
 toastfix "$TMP/rl-copy";  expect_rl toaster_copy_in_sync_passes "$TMP/rl-copy" 0
 toastfix "$TMP/rl-drift"; sed -i 's/function t(){}/function t(){ return 1; }/' "$TMP/rl-drift/$D/demo.html"
 expect_rl toaster_copy_drift_fails "$TMP/rl-drift" 1 "toaster copy differs"
+
+reflib "$TMP/rl-nolib";  sed -i '/## Libraries/,/^$/d; /^- somelib$/d' "$TMP/rl-nolib/$D/NOTES.md"
+expect_rl notes_without_libraries_fails "$TMP/rl-nolib" 1 "Libraries"
+reflib "$TMP/rl-none";   sed -i 's/^- somelib$/None known./' "$TMP/rl-none/$D/NOTES.md"
+expect_rl libraries_none_known_passes "$TMP/rl-none" 0
 
 # allow-list edge cases
 fixture "$TMP/nested";    mkdir -p "$TMP/nested/skills/demo/references/components"
