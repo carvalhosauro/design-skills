@@ -20,6 +20,18 @@ A plain list of toasts grows up the screen and covers the work. A deck takes the
 toast and still shows that more happened. Status toasts answer "did it work?" for anything
 that runs in the background (save, bulk action, upload) without blocking the screen.
 
+## Libraries
+
+Use one of these when the project's stack fits; port this entry only when none does.
+
+- **Sonner** (React): `<Toaster />`, `toast()`, `toast.success/error/loading`,
+  `toast.promise()`. This entry re-implements its behavior; in a React app, use Sonner.
+- Ports with the same API and look: **vue-sonner** (Vue), **svelte-sonner** (Svelte),
+  **solid-sonner** (Solid), **ngx-sonner** (Angular). shadcn/ui's toast is Sonner.
+
+Use this entry when the stack has no Sonner port (plain JS, server-rendered pages, other
+frameworks) or to check a custom toaster against the same behavior.
+
 ## Constants
 
 | Constant | Value | Meaning |

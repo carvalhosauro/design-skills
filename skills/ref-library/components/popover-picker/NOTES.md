@@ -20,6 +20,19 @@ A popover that appears from nowhere loses the link to what opened it; one that o
 from a bottom bar is broken. Closing slowly makes the UI feel laggy after a decision. And a
 picker that can't create forces a detour to a settings page in the middle of a task.
 
+## Libraries
+
+Use one of these when the project's stack fits; port this entry only when none does.
+
+- **Floating UI** (`@floating-ui/dom` or `/react`): `flip()`, `shift()`, `size()` middleware and
+  `autoUpdate` for placement that stays attached; read the final placement to set
+  `transform-origin`.
+- **CSS anchor positioning** (no library) where supported: `position-anchor` plus
+  `position-try-fallbacks: flip-block`.
+- **Radix Popover + cmdk** (the shadcn/ui Combobox), **Headless UI Combobox**,
+  **React Aria ComboBox**, **Downshift**: the list, keyboard and ARIA. Add the Create row and the
+  timings from this entry.
+
 ## Constants
 
 | Constant | Value | Meaning |

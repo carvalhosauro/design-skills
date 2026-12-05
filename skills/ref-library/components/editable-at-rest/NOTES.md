@@ -15,6 +15,18 @@ Hover-only affordances don't exist on touch and are invisible until you happen t
 right spot. If something is editable, it should say so at rest, quietly enough not to clutter
 the screen.
 
+## Libraries
+
+Use one of these when the project's stack fits; port this entry only when none does.
+
+- **Zag.js** `@zag-js/editable` (framework-agnostic state machine; React, Vue, Solid, Svelte
+  adapters) and **Ark UI** `Editable` on top of it: preview/input switching, Enter commits, Esc
+  cancels, submit on blur.
+- **Chakra UI** `Editable` if the project uses Chakra.
+
+They don't show the pencil at rest or flash on save: keep this entry's affordance and the
+invalid-blur rule (discard with a flash, don't steal focus).
+
 ## Constants
 
 | Constant | Value | Meaning |

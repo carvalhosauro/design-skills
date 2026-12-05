@@ -20,6 +20,17 @@ action back. Undo is the real safety net. Inline confirm keeps the one extra ste
 actions deserve, right where the pointer already is. The highlight answers "what did that just
 do?" without reading.
 
+## Libraries
+
+Use one of these when the project's stack fits; port this entry only when none does.
+
+- **Sonner** (React; ports: `vue-sonner`, `svelte-sonner`, `solid-sonner`, `ngx-sonner`):
+  `toast('Deleted', { action: { label: 'Undo', onClick } })` gives the toast and the Undo
+  button. The undo stack, Ctrl/Cmd+Z, relative reverts and focus handling from this entry are
+  still yours to add.
+- Inline confirm and change highlight: None known as dedicated libraries; they're a few lines
+  (see PATTERN CORE).
+
 ## Constants
 
 | Constant | Value | Meaning |
