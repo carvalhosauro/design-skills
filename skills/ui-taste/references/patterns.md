@@ -16,6 +16,8 @@ read its NOTES.md and demo.html and port it, keeping the constants.
 | **Grow from trigger** | Overlay scales/fades out of the element that opened it and shrinks back into it. | motion.md | ref-library → popover-picker |
 | **Asymmetric timing** | Close faster than open (open 200–280 ms ease-out, close 120–180 ms ease-in). | motion.md | ref-library → popover-picker |
 | **Undo toast** | Every action ends in a toast; reversible ones carry Undo. | feedback.md | ref-library → undo-toast |
+| **Toast stack** | Toasts stack into a deck (newest in front, older ones peek out smaller), fan out on hover, swipe down to dismiss. | feedback.md | ref-library → toast-stack |
+| **Status toast** | An async action reports in one toast: "Saving…" → success or error (rolled back). | feedback.md | ref-library → toast-stack, floating-island |
 | **Change highlight** | Values an action changed flash briefly. | feedback.md | ref-library → undo-toast |
 | **Inline confirm** | Destructive control turns into its own confirm state, then Undo toast. | feedback.md | ref-library → undo-toast |
 | **Flip** | Popover opens upward when there's no room below; always upward from a bottom bar. | overlays.md | ref-library → popover-picker |

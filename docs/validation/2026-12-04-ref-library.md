@@ -98,3 +98,28 @@ case that failed before it (23 red; 3 already passed and stay as regressions):
 Full run after the fixes: 88/88 Playwright cases (flyout 15, tooltips 9, squircle 6 + 3,
 batch 30, regressions 25: the last two pin the picker height cap in short windows and the
 island ignoring an Esc another overlay already handled) and the 5 bash suites green.
+
+## Feedback round (demos opened in a browser) — 25 new cases
+
+- **toast-stack (new, 18 cases):**
+  - the stack lifts each toast 14 px and shrinks it by 0.05;
+  - toasts behind the front one take its height;
+  - hovering fans the deck out with real heights and a 14 px gap, and the gap filler keeps it open;
+  - only 3 toasts are visible;
+  - the 4 s timer pauses on hover and while the tab is hidden;
+  - a fast short swipe dismisses, a slow short one snaps back, and a slow 60 px one dismisses;
+  - a promise toast goes from loading to success or to error (role alert);
+  - loading has no timer;
+  - close, the action button and Esc all dismiss, and `onRemove` fires once.
+- **undo-toast:** its toasts now stack into the deck (lifted −14 px, scale 0.95). The two cases
+  that undo a toast behind the front one now hover the deck first, as a user would.
+- **floating-island:**
+  - every action shows a loading toast and then its result;
+  - a failed request rolls back only its own change and shows an error toast;
+  - Delete's toast offers Undo, which puts the rows back at their indexes.
+- **squircle:** the samples show G1 and G2 side by side, driven by a radius slider.
+- **sibling-switcher:** clicking the title opens the switcher.
+- **Guard:** copies of the toaster in other entries must match toast-stack byte for byte
+  (`tests/ref-library.test.sh`, plus red-path fixtures in `tests/guards.test.sh`).
+
+Full run: 113/113 Playwright cases and the 5 bash suites green.
